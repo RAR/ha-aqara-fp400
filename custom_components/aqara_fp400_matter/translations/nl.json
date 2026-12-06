@@ -1,0 +1,270 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Voegt zones, live doelposities en installatieopdrachten toe voor elke Aqara FP400 die bekend is bij de Matter-integratie. Een installatie van vóór 1.4.0 (integratie aqara_fp400) wordt overgenomen: het apparaat, de entiteiten en de zonenamen gaan over naar deze vermelding."
+      }
+    },
+    "abort": {
+      "matter_not_loaded": "De Matter-integratie moet eerst ingesteld zijn.",
+      "single_instance_allowed": "Al geconfigureerd."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "zones": {
+        "name": "Zones"
+      },
+      "targets": {
+        "name": "Gevolgde personen"
+      },
+      "target_x": {
+        "name": "Doel {index} x"
+      },
+      "target_y": {
+        "name": "Doel {index} y"
+      },
+      "last_motion": {
+        "name": "Laatste beweging",
+        "state": {
+          "enter": "Binnenkomen",
+          "left": "Vertrokken",
+          "left_in": "Binnen via links",
+          "right_out": "Weg via rechts",
+          "right_in": "Binnen via rechts",
+          "left_out": "Weg via links",
+          "access": "Toegang",
+          "away": "Weg",
+          "unrecognized": "Niet herkend"
+        }
+      },
+      "activity_state": {
+        "name": "Activiteitsstatus",
+        "state": {
+          "unknown": "Onbekend",
+          "active": "Actief",
+          "still": "Stil"
+        }
+      },
+      "human_count": {
+        "name": "Aantal personen"
+      },
+      "install_status": {
+        "name": "Installatiestatus",
+        "state": {
+          "level_facing_up": "Vlak, naar boven gericht",
+          "level_tilted_facing_up": "Vlak, gekanteld naar boven gericht",
+          "level_reverse_tilted_facing_up": "Vlak, omgekeerd gekanteld naar boven gericht",
+          "side_facing_forward": "Zijkant, naar voren gericht",
+          "side_reverse_facing_forward": "Zijkant, omgekeerd naar voren gericht",
+          "top_facing_down": "Bovenkant, naar beneden gericht",
+          "tilted_facing_down": "Gekanteld, naar beneden gericht",
+          "reverse_tilted_facing_down": "Omgekeerd gekanteld, naar beneden gericht",
+          "invalid": "Ongeldig"
+        }
+      },
+      "install_angle": {
+        "name": "Installatiehoek"
+      },
+      "regions": {
+        "name": "Gebieden"
+      },
+      "zone_motion": {
+        "name": "Zone {id} laatste beweging",
+        "state": {
+          "enter": "Binnenkomen",
+          "left": "Vertrokken",
+          "left_in": "Binnen via links",
+          "right_out": "Weg via rechts",
+          "right_in": "Binnen via rechts",
+          "left_out": "Weg via links",
+          "access": "Toegang",
+          "away": "Weg",
+          "unrecognized": "Niet herkend"
+        }
+      }
+    },
+    "switch": {
+      "live_tracking": {
+        "name": "Live volgen"
+      }
+    },
+    "button": {
+      "start_learning": {
+        "name": "Achtergrond leren starten"
+      },
+      "clear_zones": {
+        "name": "Zones wissen"
+      }
+    },
+    "select": {
+      "install_mode": {
+        "name": "Montagewijze",
+        "state": {
+          "unknown": "Onbekend",
+          "side_mount": "Wandmontage",
+          "top_mount": "Plafondmontage"
+        }
+      },
+      "side_install": {
+        "name": "Positie wandmontage",
+        "state": {
+          "unknown": "Onbekend",
+          "wall": "Wand",
+          "left_corner": "Linkerhoek",
+          "right_corner": "Rechterhoek"
+        }
+      },
+      "coordinate_reverse": {
+        "name": "Coördinaten spiegelen",
+        "state": {
+          "disabled": "Uitgeschakeld",
+          "enabled": "Ingeschakeld",
+          "auto": "Automatisch"
+        }
+      },
+      "detection_direction": {
+        "name": "Detectierichting",
+        "state": {
+          "omnidirectional": "Alle richtingen",
+          "left_right": "Links/rechts"
+        }
+      },
+      "proximity_distance_level": {
+        "name": "Nabijheidsafstand",
+        "state": {
+          "far": "Ver",
+          "medium": "Middel",
+          "near": "Dichtbij"
+        }
+      }
+    },
+    "number": {
+      "install_height": {
+        "name": "Montagehoogte"
+      },
+      "zone_off_delay": {
+        "name": "Uitschakelvertraging zonebezetting"
+      }
+    },
+    "binary_sensor": {
+      "zone_occupancy": {
+        "name": "Zone {id} bezetting"
+      }
+    }
+  },
+  "services": {
+    "set_zones": {
+      "name": "Zones instellen",
+      "description": "Vervangt alle detectiezones. Cellen zijn [rij, kolom] op het raster van 20 rijen x 16 kolommen (rij 0 het dichtst bij de sensor, kolom 8 recht vooruit) of een bereik \"rijen,kolommen\" zoals \"3-4,6-10\".",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De FP400."
+        },
+        "zones": {
+          "name": "Zones",
+          "description": "Lijst met zones met id (1-8), cellen, optioneel type en optionele vlag proximity_detection."
+        }
+      }
+    },
+    "clear_zones": {
+      "name": "Zones wissen",
+      "description": "Verwijdert alle zones.",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De FP400."
+        }
+      }
+    },
+    "subscribe_location": {
+      "name": "Locatiegegevens volgen",
+      "description": "Streamt doelposities gedurende de opgegeven tijd; de schakelaar Live volgen doet dit continu.",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De FP400."
+        },
+        "timeout": {
+          "name": "Duur",
+          "description": "Seconden, maximaal 3600."
+        }
+      }
+    },
+    "start_learning": {
+      "name": "Achtergrond leren starten",
+      "description": "Start het leren van de ruimte door de AI (herkenning van randen en storingsbronnen).",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De FP400."
+        }
+      }
+    },
+    "set_region": {
+      "name": "Gebied instellen",
+      "description": "Stel een in-/uitgangs-, storings- of bewakingsgebied in op een set rastercellen.",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De FP400 om in te stellen."
+        },
+        "region": {
+          "name": "Gebied",
+          "description": "Welk gebied ingesteld wordt."
+        },
+        "cells": {
+          "name": "Cellen",
+          "description": "Cellen als [[rij, kolom], ...] of een bereik \"rijen,kolommen\" zoals \"3-6,4-8\"."
+        }
+      }
+    },
+    "clear_region": {
+      "name": "Gebied wissen",
+      "description": "Wis een in-/uitgangs-, storings- of bewakingsgebied.",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De FP400 om in te stellen."
+        },
+        "region": {
+          "name": "Gebied",
+          "description": "Welk gebied gewist wordt."
+        }
+      }
+    },
+    "remove_target": {
+      "name": "Gevolgd doel vergeten",
+      "description": "Laat de sensor één gevolgd doel loslaten, bijvoorbeeld een spookdoel door een ventilator of gordijn. Een echt persoon wordt binnen enkele seconden opnieuw gedetecteerd.",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De FP400."
+        },
+        "target_id": {
+          "name": "Doel",
+          "description": "Het id van het doel, zoals getoond door de sensor Gevolgde personen."
+        }
+      }
+    },
+    "set_zone_name": {
+      "name": "Zone een naam geven",
+      "description": "Geeft een detectiezone een naam. Namen worden door Home Assistant bewaard (de sensor zelf heeft ze niet) en verschijnen in de zonesensor, de sensoren voor laatste beweging per zone en de zonekaart. Een lege naam verwijdert de naam.",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De FP400."
+        },
+        "zone_id": {
+          "name": "Zone",
+          "description": "Zone-id (1-8)."
+        },
+        "name": {
+          "name": "Naam",
+          "description": "De naam; laat leeg om hem te wissen."
+        }
+      }
+    }
+  }
+}
