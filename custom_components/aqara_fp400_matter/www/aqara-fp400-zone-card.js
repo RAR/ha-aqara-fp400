@@ -20,6 +20,7 @@ let ROWS = 20;
 // column 8 is straight ahead of the sensor (x ≈ -25 cm); columns grow as x decreases
 const AHEAD_COL = 8.5 - 25 / 50;
 const CELL_CM = 50;
+const FOOT_CM = 30.48;
 const GUTTER = 1.6; // left gutter (grid units) for the distance labels
 // Cool hues only, so a zone is never mistaken for the green/red/amber region outlines.
 const ZONE_COLORS = ["#4f8ef7", "#a35bf7", "#19b5c9", "#e0409a", "#6e6cf0", "#7fb3ff", "#c084fc", "#ff8ad8"];
@@ -43,6 +44,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     this._config = config;
     this._top = config.sensor_at !== "bottom"; // sensor drawn at the top, room extends downward (as in the Aqara app)
     if (config.mount && !["wall", "left_corner", "right_corner"].includes(config.mount)) throw new Error("mount must be wall, left_corner or right_corner");
+    if (config.units && !["auto", "metric", "imperial"].includes(config.units)) throw new Error("units must be auto, metric or imperial");
     this._mode = "zones"; // "zones" or a REGION_KEYS entry
     this._edit = null; // zones edit: Map<id, {cells:Set, proximity, type, name}>
     this._regionEdit = null; // region edit: {key, cells:Set}
@@ -190,19 +192,37 @@ class AqaraFp400ZoneCard extends HTMLElement {
     return this._top ? cm / CELL_CM : ROWS - cm / CELL_CM;
   }
 
+  // feet when asked for, or when Home Assistant's unit system is US customary (units: auto)
+  _imperial() {
+    const units = this._config.units || "auto";
+    if (units !== "auto") return units === "imperial";
+    return this._hass?.config?.unit_system?.length === "mi";
+  }
+
+  // a distance in cm as "1.2 m" or "3.9 ft"
+  _fmtDist(cm) {
+    return this._imperial() ? `${(cm / FOOT_CM).toFixed(1)} ft` : `${(cm / 100).toFixed(1)} m`;
+  }
+
+  _gridKey() {
+    return `${COLS}x${ROWS}:${this._imperial() ? "ft" : "m"}`;
+  }
+
   _buildGrid() {
-    this._gridDims = `${COLS}x${ROWS}`;
+    this._gridDims = this._gridKey();
     this._svg.innerHTML = "";
     this._svg.setAttribute("viewBox", `${-GUTTER} 0 ${COLS + GUTTER} ${ROWS}`);
     this.shadowRoot.querySelector(".grid").style.aspectRatio = `${COLS + GUTTER} / ${ROWS}`;
 
-    // distance labels + guide lines every metre (2 rows), and the straight-ahead line
+    // distance labels + guide lines every metre (2 rows) or every 3 ft, and the straight-ahead line
     const guides = this._el("g");
-    for (let r = 2; r < ROWS; r += 2) {
-      const y = this._distY(r * CELL_CM);
+    const imperial = this._imperial();
+    const stepCm = imperial ? 3 * FOOT_CM : 100;
+    for (let i = 1; i * stepCm < (ROWS - 0.5) * CELL_CM; i++) {
+      const y = this._distY(i * stepCm);
       guides.appendChild(this._el("line", { x1: 0, y1: y, x2: COLS, y2: y }, "gridline"));
       const t = this._el("text", { x: -0.25, y: y + 0.2, "text-anchor": "end" }, "label");
-      t.textContent = `${r / 2} m`;
+      t.textContent = imperial ? `${i * 3} ft` : `${i} m`;
       guides.appendChild(t);
     }
     this._aheadLine = this._el("line", { x1: AHEAD_COL, y1: 0, x2: AHEAD_COL, y2: ROWS }, "ahead");
@@ -355,11 +375,9 @@ class AqaraFp400ZoneCard extends HTMLElement {
     const state = this._hass.states[this._config.entity];
     const cols = Number(state?.attributes?.grid_cols) || COLS;
     const rows = Number(state?.attributes?.grid_rows) || ROWS;
-    if (`${cols}x${rows}` !== this._gridDims) {
-      COLS = cols;
-      ROWS = rows;
-      this._buildGrid();
-    }
+    COLS = cols;
+    ROWS = rows;
+    if (this._gridKey() !== this._gridDims) this._buildGrid();
     this._placeSensor(this._mount());
     root.querySelector(".title").textContent = this._config.title || state?.attributes?.friendly_name?.replace(/ Zones$/, "") || "FP400";
     const targetsState = this._hass.states[this._targetsEntity()];
@@ -420,7 +438,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
       if (!still && person) this._targetLayer.appendChild(this._el("circle", { cx, cy, r: 0.7 }, "target-halo"));
       const dot = this._el("circle", { cx, cy, r: 0.36 }, "target" + (still ? " still" : "") + (person ? "" : " other"));
       const title = this._el("title");
-      title.textContent = `${TARGET_LABELS[t.type] || "Person"} ${t.id}: ${(t.y / 100).toFixed(1)} m ahead, ${Math.abs(t.x / 100).toFixed(1)} m ${t.x < 0 ? "right" : "left"}, ${t.activity}${t.zones?.length ? ", in " + t.zones.map((z) => this._zoneLabel(z, zones)).join(", ") : ""}`;
+      title.textContent = `${TARGET_LABELS[t.type] || "Person"} ${t.id}: ${this._fmtDist(t.y)} ahead, ${this._fmtDist(Math.abs(t.x))} ${t.x < 0 ? "right" : "left"}, ${t.activity}${t.zones?.length ? ", in " + t.zones.map((z) => this._zoneLabel(z, zones)).join(", ") : ""}`;
       dot.appendChild(title);
       // a click on a dot offers to forget it (ghosts); stop it reaching the painting handler
       dot.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); this._forget = t.id; this._controlsKey = null; this._render(); });

@@ -150,7 +150,11 @@ entity: sensor.aqara_spatial_multi_sensor_fp400_radar_zones
 title: Master bedroom      # optional
 sensor_at: top             # optional; top (like the Aqara app) or bottom
 mount: wall                # optional; wall, left_corner or right_corner — defaults to the device's side-install setting
+units: auto                # optional; auto (follow Home Assistant's unit system), metric or imperial
 ```
+
+Distances on the card (the ruler down the side and the tooltip on a tracked person) follow Home Assistant's unit
+system: metres, or feet when the system is US customary. `units: metric` or `units: imperial` overrides that.
 
 Corner mounts use the same cell grid; the card draws the sensor in that corner (verified on a left-corner unit, where
 the cell next to the sensor is row 0, column 0; right-corner mirrors it, untested). Set the mounting in the Aqara app
