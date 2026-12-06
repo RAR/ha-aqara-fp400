@@ -204,6 +204,12 @@ class AqaraFp400ZoneCard extends HTMLElement {
     return this._imperial() ? `${(cm / FOOT_CM).toFixed(1)} ft` : `${(cm / 100).toFixed(1)} m`;
   }
 
+  // a distance in cm as feet and inches, e.g. 3′3″
+  _feetInches(cm) {
+    const inches = Math.round(cm / 2.54);
+    return `${Math.floor(inches / 12)}′${inches % 12}″`;
+  }
+
   _gridKey() {
     return `${COLS}x${ROWS}:${this._imperial() ? "ft" : "m"}`;
   }
@@ -214,15 +220,15 @@ class AqaraFp400ZoneCard extends HTMLElement {
     this._svg.setAttribute("viewBox", `${-GUTTER} 0 ${COLS + GUTTER} ${ROWS}`);
     this.shadowRoot.querySelector(".grid").style.aspectRatio = `${COLS + GUTTER} / ${ROWS}`;
 
-    // distance labels + guide lines every metre (2 rows) or every 3 ft, and the straight-ahead line
+    // distance labels + guide lines every metre (2 rows, so they sit on cell edges; in feet the
+    // same lines read 3′3″, 6′7″, ...), and the straight-ahead line
     const guides = this._el("g");
     const imperial = this._imperial();
-    const stepCm = imperial ? 3 * FOOT_CM : 100;
-    for (let i = 1; i * stepCm < (ROWS - 0.5) * CELL_CM; i++) {
-      const y = this._distY(i * stepCm);
+    for (let r = 2; r < ROWS; r += 2) {
+      const y = this._distY(r * CELL_CM);
       guides.appendChild(this._el("line", { x1: 0, y1: y, x2: COLS, y2: y }, "gridline"));
       const t = this._el("text", { x: -0.25, y: y + 0.2, "text-anchor": "end" }, "label");
-      t.textContent = imperial ? `${i * 3} ft` : `${i} m`;
+      t.textContent = imperial ? this._feetInches(r * CELL_CM) : `${r / 2} m`;
       guides.appendChild(t);
     }
     this._aheadLine = this._el("line", { x1: AHEAD_COL, y1: 0, x2: AHEAD_COL, y2: ROWS }, "ahead");

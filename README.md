@@ -154,7 +154,8 @@ units: auto                # optional; auto (follow Home Assistant's unit system
 ```
 
 Distances on the card (the ruler down the side and the tooltip on a tracked person) follow Home Assistant's unit
-system: metres, or feet when the system is US customary. `units: metric` or `units: imperial` overrides that.
+system: metres, or feet when the system is US customary (the ruler stays on the metre cell edges and reads 3′3″,
+6′7″, …, since the cells are 50 cm). `units: metric` or `units: imperial` overrides that.
 
 Corner mounts use the same cell grid; the card draws the sensor in that corner (verified on a left-corner unit, where
 the cell next to the sensor is row 0, column 0; right-corner mirrors it, untested). Set the mounting in the Aqara app
