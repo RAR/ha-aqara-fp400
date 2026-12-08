@@ -42,13 +42,18 @@ any automations. Cards configured as `custom:aqara-fp400-zone-card` keep working
   Servers from 1.6.0 on carry Aqara's official cluster definitions ([#1269](https://github.com/matter-js/matterjs-server/pull/1269),
   [#1298](https://github.com/matter-js/matterjs-server/pull/1298)); this integration works with both (zone writes on a
   1.6.0 server need 1.3.7 or newer).
-- **A Matter fabric with a vendor ID the FP400 trusts.** The device answers every explicit read, write and command on its
-  vendor clusters with `UnsupportedAttribute` (status 134) when the fabric's vendor ID is 0x134B — the Nabu Casa ID the
-  Home Assistant Matter Server add-on commissions with — even though it advertises the attributes. Plain occupancy and
-  the scalar attributes still arrive, but zones, regions, settings writes and the position stream fail. It works from a
-  fabric with the Matter test vendor ID 0xFFF1 (65521), the OHF Matter Server's default when run standalone. The add-on
-  can be switched to it in its configuration (the last `--vendorid` on the command line wins; the env-var option does
-  not override it):
+- **Firmware 1.2.0.6 or newer, or a Matter fabric with a vendor ID the FP400 trusts.** Firmware before 1.2.0.6 answers
+  every explicit read, write and command on its vendor clusters with `UnsupportedAttribute` (status 134) when the fabric's
+  vendor ID is 0x134B — the Nabu Casa ID the Home Assistant Matter Server add-on commissions with — even though it
+  advertises the attributes. Plain occupancy and the scalar attributes still arrive, but zones, regions, settings writes
+  and the position stream fail. Firmware 1.2.0.6 drops that check: explicit reads, writes and commands on the vendor
+  clusters work from a 0x134B fabric (verified 2026-12-08 against the CHIP SDK), so the stock add-on fabric is fine and
+  nothing below applies. 1.2.0.6 arrives through the Aqara Home app and an Aqara hub for now; Aqara plans a main-net DCL
+  entry so Matter controllers can offer it.
+
+  On older firmware it works from a fabric with the Matter test vendor ID 0xFFF1 (65521), the OHF Matter Server's
+  default when run standalone. The add-on can be switched to it in its configuration (the last `--vendorid` on the
+  command line wins; the env-var option does not override it):
 
   ```yaml
   matter_server_args:
@@ -57,9 +62,7 @@ any automations. Cards configured as `custom:aqara-fp400-zone-card` keep working
   ```
 
   A different vendor ID is a different fabric, so every Matter device on that server has to be commissioned again, not
-  just the FP400. No Aqara Home setup is needed. Other vendor IDs (0x115F, Amazon, Apple) are untested. Aqara has said
-  firmware 1.2.0.6 removes the vendor ID check (on [#1269](https://github.com/matter-js/matterjs-server/pull/1269));
-  once that firmware is on the device, the default add-on fabric should work and this step can be skipped.
+  just the FP400. No Aqara Home setup is needed. Other vendor IDs (0x115F, Amazon, Apple) are untested.
 
 ## What you get
 
