@@ -202,8 +202,8 @@ class AqaraFp400ZoneCard extends HTMLElement {
     return this._top ? r : this._viewRows() - 1 - r;
   }
 
-  // y of a distance from the sensor in cm (signed on a ceiling: + is drawn downwards when the
-  // sensor is at the top; which way the device counts positive y there is not verified yet)
+  // y of a distance from the sensor in cm (signed on a ceiling: + is drawn downwards from the
+  // middle when sensor_at is top, matching the Aqara app; verified with three positions in #20)
   _distY(cm) {
     const origin = this._ceiling ? CEILING_ROWS / 2 : 0;
     return this._top ? origin + cm / CELL_CM : this._viewRows() - origin - cm / CELL_CM;

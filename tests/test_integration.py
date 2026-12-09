@@ -922,3 +922,15 @@ async def test_zone_occupancy_from_events(hass: HomeAssistant, matter_client: Ma
     await hass.async_block_till_done()
     assert hass.states.get(ZONE1_OCCUPANCY) is None
     assert hass.states.get("binary_sensor.aqara_spatial_multi_sensor_fp400_radar_zone_2_occupancy").state == "off"
+
+
+def test_cell_from_position_ceiling() -> None:
+    """A ceiling unit counts rows from the middle of its 16-row window (issue #20)."""
+    from custom_components.aqara_fp400_matter.const import cell_from_position
+
+    assert cell_from_position(0, 0) == (0, 8)
+    assert cell_from_position(0, 0, ceiling=True) == (10, 8)
+    assert cell_from_position(0, 250, ceiling=True) == (15, 8)
+    assert cell_from_position(-30, -210, ceiling=True) == (5, 8)
+    assert cell_from_position(0, -900, ceiling=True) == (2, 8)
+    assert cell_from_position(0, 900, ceiling=True) == (17, 8)

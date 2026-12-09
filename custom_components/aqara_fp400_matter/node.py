@@ -24,6 +24,7 @@ from .const import (
     ACTIVITY_STATES,
     ATTR_ACTIVITY_STATE,
     ATTR_HUMAN_COUNT,
+    ATTR_INSTALL_MODE,
     ATTR_LEARNING_DURATION,
     ATTR_LEARNING_REPORT_TIMEOUT,
     ATTR_MAX_ZONES,
@@ -40,6 +41,7 @@ from .const import (
     EVENT_MOTION_DETECTED,
     GRID_COLS,
     GRID_ROWS,
+    INSTALL_MODE_TOP,
     INVERTED_REGIONS,
     LEARNING_DEFAULT_S,
     LEARNING_MARGIN_S,
@@ -187,8 +189,8 @@ def parse_zone(raw: Any) -> Zone | None:
     )
 
 
-def parse_target(raw: Any) -> Target | None:
-    """Parse one entry of the Location event.
+def parse_target(raw: Any, *, ceiling: bool = False) -> Target | None:
+    """Parse one entry of the Location event (``ceiling``: the unit is top-mounted, see cell_from_position).
 
     Fields are read by Aqara's names (matterjs-server PR #1298), by the names earlier servers used and by tag.
     Fields 3 to 5 are the tracking packet: dynamic point-cloud points, micro-motion point-cloud points and a
@@ -201,7 +203,7 @@ def parse_target(raw: Any) -> Target | None:
         return None
     x = int(_get(raw, "targetXCoordinate", "x", 1, default=0) or 0)
     y = int(_get(raw, "targetYCoordinate", "y", 2, default=0) or 0)
-    row, col = cell_from_position(x, y)
+    row, col = cell_from_position(x, y, ceiling=ceiling)
     dynamic = _int_or_none(_get(raw, "dynPnts", "targetZCoordinate", "cell", 3, default=None))
     posture = _int_or_none(_get(raw, "targetPosture", "zoneId", 7, default=None))
     return Target(
@@ -830,7 +832,9 @@ class FP400Node:
             if data.endpoint_id != SENSOR_ENDPOINT:
                 return
             raw_targets = _get(payload, "location", "targets", 0, default=[]) if isinstance(payload, dict) else []
-            self.targets = [t for t in (parse_target(item) for item in raw_targets or []) if t is not None]
+            ceiling = self.config_attr(ATTR_INSTALL_MODE) == INSTALL_MODE_TOP
+            parsed = (parse_target(item, ceiling=ceiling) for item in raw_targets or [])
+            self.targets = [t for t in parsed if t is not None]
             self.targets_updated = dt_util.utcnow()
             self._schedule_target_expiry()
             self._notify_targets()

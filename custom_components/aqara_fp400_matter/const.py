@@ -55,6 +55,7 @@ ATTR_DETECTION_DIRECTION = 46
 ATTR_PROXIMITY_LEVEL = 47
 
 INSTALL_MODES = {0: "unknown", 1: "side_mount", 2: "top_mount"}
+INSTALL_MODE_TOP = 2
 SIDE_INSTALLS = {0: "unknown", 1: "wall", 2: "left_corner", 3: "right_corner"}
 COORDINATE_REVERSE = {0: "disabled", 1: "enabled", 2: "auto"}
 DETECTION_DIRECTIONS = {0: "omnidirectional", 1: "left_right"}
@@ -225,10 +226,22 @@ def to_bytes(value: object) -> bytes:
 
 CELL_CM = 50
 AHEAD_COL = 8
+# Ceiling (top) mount: the device looks down from the middle of a 16 x 16 window that is rows 2..17 of the
+# mask, with the sensor on the line between rows 9 and 10 (and columns 7 and 8). y is signed there; +y runs
+# towards row 17 and -x towards column 15, the same way as on a wall (issue #20, three measured positions).
+CEILING_ROW0 = 2
+CEILING_ROWS = 16
+CEILING_CENTRE_ROW = CEILING_ROW0 + CEILING_ROWS // 2
 
 
-def cell_from_position(x: int, y: int) -> tuple[int, int]:
-    """Grid cell of a position in cm: row 0 nearest the sensor, column 8 straight ahead, columns grow as x decreases."""
-    row = min(max(y // CELL_CM, 0), GRID_ROWS - 1)
+def cell_from_position(x: int, y: int, *, ceiling: bool = False) -> tuple[int, int]:
+    """Grid cell of a position in cm: row 0 nearest the sensor, column 8 straight ahead, columns grow as x decreases.
+
+    On a ceiling the rows count from the middle of the 16-row window instead.
+    """
+    if ceiling:
+        row = min(max(CEILING_CENTRE_ROW + y // CELL_CM, CEILING_ROW0), CEILING_ROW0 + CEILING_ROWS - 1)
+    else:
+        row = min(max(y // CELL_CM, 0), GRID_ROWS - 1)
     col = min(max(AHEAD_COL - round((x + CELL_CM / 2) / CELL_CM), 0), GRID_COLS - 1)
     return row, col
