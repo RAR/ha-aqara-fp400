@@ -11,7 +11,9 @@
  *   targets_entity: sensor.<device>_tracked_people   (optional; derived from `entity` when omitted)
  *   title: Living room                      (optional)
  *   sensor_at: top | bottom                 (optional; default top, like the Aqara app)
- *   mount: wall | left_corner | right_corner (optional; default follows select.<device>_side_install_position)
+ *   mount: wall | left_corner | right_corner | ceiling
+ *                                           (optional; default follows select.<device>_install_mode and
+ *                                            select.<device>_side_install_position)
  */
 
 // Defaults; the Zones sensor reports grid_cols/grid_rows and the card follows those.
@@ -20,6 +22,10 @@ let ROWS = 20;
 // column 8 is straight ahead of the sensor (x ≈ -25 cm); columns grow as x decreases
 const AHEAD_COL = 8.5 - 25 / 50;
 const CELL_CM = 50;
+// Ceiling mount: the Aqara app shows a 16 x 16 view with the sensor in the middle; it is rows 2..17
+// of the same cell mask (issue #20: every zone sits two rows lower in the mask than in the app's view).
+const CEILING_ROW0 = 2;
+const CEILING_ROWS = 16;
 const FOOT_CM = 30.48;
 const GUTTER = 1.6; // left gutter (grid units) for the distance labels
 // Cool hues only, so a zone is never mistaken for the green/red/amber region outlines.
@@ -43,7 +49,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     if (!config.entity) throw new Error("entity (the Zones sensor) is required");
     this._config = config;
     this._top = config.sensor_at !== "bottom"; // sensor drawn at the top, room extends downward (as in the Aqara app)
-    if (config.mount && !["wall", "left_corner", "right_corner"].includes(config.mount)) throw new Error("mount must be wall, left_corner or right_corner");
+    if (config.mount && !["wall", "left_corner", "right_corner", "ceiling"].includes(config.mount)) throw new Error("mount must be wall, left_corner, right_corner or ceiling");
     if (config.units && !["auto", "metric", "imperial"].includes(config.units)) throw new Error("units must be auto, metric or imperial");
     this._mode = "zones"; // "zones" or a REGION_KEYS entry
     this._edit = null; // zones edit: Map<id, {cells:Set, proximity, type, name}>
@@ -96,6 +102,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
         svg { width: 100%; height: 100%; display: block; }
         .cell { stroke: var(--divider-color, rgba(127,127,127,0.3)); stroke-width: 0.025; fill: var(--primary-text-color); fill-opacity: 0; cursor: crosshair; transition: fill-opacity 0.1s; }
         .cell.outside { fill-opacity: 0.07; }
+        .cell.edge { fill-opacity: 0.04; }
         .cell.painted { fill-opacity: 0.6; }
         .cell.region-tint { fill-opacity: 0.16; }
         .cell.region-fill { fill-opacity: 0.45; }
@@ -105,6 +112,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
         .label { fill: var(--secondary-text-color); font-size: 0.55px; font-family: inherit; }
         .sensor { fill: var(--primary-text-color); pointer-events: none; }
         .sensor-halo { fill: var(--primary-text-color); fill-opacity: 0.08; pointer-events: none; }
+        .sensor-eye { pointer-events: none; }
         .region-outline { fill: none; stroke-width: 0.16; stroke-linecap: square; stroke-linejoin: round; }
         .region-outline.dim { stroke-opacity: 0.55; }
         .target { fill: var(--primary-color); stroke: var(--card-background-color, #fff); stroke-width: 0.1; cursor: pointer; }
@@ -182,14 +190,23 @@ class AqaraFp400ZoneCard extends HTMLElement {
     return el;
   }
 
-  // y of a row's top edge in the SVG: row 0 is nearest the sensor, at the top (default) or the bottom
-  _rowY(r) {
-    return this._top ? r : ROWS - 1 - r;
+  // rows drawn: the whole mask on a wall, the app's 16-row window around the sensor on a ceiling
+  _viewRows() {
+    return this._ceiling ? CEILING_ROWS : ROWS;
   }
 
-  // y of a distance from the sensor in cm
+  // y of a row's top edge in the SVG: row 0 is nearest the sensor, at the top (default) or the bottom;
+  // on a ceiling the window starts at CEILING_ROW0 and the sensor is in the middle
+  _rowY(r) {
+    if (this._ceiling) r -= CEILING_ROW0;
+    return this._top ? r : this._viewRows() - 1 - r;
+  }
+
+  // y of a distance from the sensor in cm (signed on a ceiling: + is drawn downwards when the
+  // sensor is at the top; which way the device counts positive y there is not verified yet)
   _distY(cm) {
-    return this._top ? cm / CELL_CM : ROWS - cm / CELL_CM;
+    const origin = this._ceiling ? CEILING_ROWS / 2 : 0;
+    return this._top ? origin + cm / CELL_CM : this._viewRows() - origin - cm / CELL_CM;
   }
 
   // feet when asked for, or when Home Assistant's unit system is US customary (units: auto)
@@ -211,27 +228,45 @@ class AqaraFp400ZoneCard extends HTMLElement {
   }
 
   _gridKey() {
-    return `${COLS}x${ROWS}:${this._imperial() ? "ft" : "m"}`;
+    return `${COLS}x${ROWS}:${this._ceiling ? "ceiling" : "side"}:${this._imperial() ? "ft" : "m"}`;
   }
 
   _buildGrid() {
     this._gridDims = this._gridKey();
     this._svg.innerHTML = "";
-    this._svg.setAttribute("viewBox", `${-GUTTER} 0 ${COLS + GUTTER} ${ROWS}`);
-    this.shadowRoot.querySelector(".grid").style.aspectRatio = `${COLS + GUTTER} / ${ROWS}`;
+    const viewRows = this._viewRows();
+    this._svg.setAttribute("viewBox", `${-GUTTER} 0 ${COLS + GUTTER} ${viewRows}`);
+    this.shadowRoot.querySelector(".grid").style.aspectRatio = `${COLS + GUTTER} / ${viewRows}`;
 
     // distance labels + guide lines every metre (2 rows, so they sit on cell edges; in feet the
-    // same lines read 3′3″, 6′7″, ...), and the straight-ahead line
+    // same lines read 3′3″, 6′7″, ...), and the straight-ahead line (a cross on a ceiling, where
+    // the distances run both ways from the sensor in the middle)
     const guides = this._el("g");
     const imperial = this._imperial();
-    for (let r = 2; r < ROWS; r += 2) {
-      const y = this._distY(r * CELL_CM);
-      guides.appendChild(this._el("line", { x1: 0, y1: y, x2: COLS, y2: y }, "gridline"));
-      const t = this._el("text", { x: -0.25, y: y + 0.2, "text-anchor": "end" }, "label");
-      t.textContent = imperial ? this._feetInches(r * CELL_CM) : `${r / 2} m`;
-      guides.appendChild(t);
+    const label = (cm) => (imperial ? this._feetInches(cm) : `${cm / 100} m`);
+    if (this._ceiling) {
+      for (let d = 2; d < CEILING_ROWS / 2; d += 2) {
+        for (const sign of [1, -1]) {
+          const y = this._distY(sign * d * CELL_CM);
+          guides.appendChild(this._el("line", { x1: 0, y1: y, x2: COLS, y2: y }, "gridline"));
+          const t = this._el("text", { x: -0.25, y: y + 0.2, "text-anchor": "end" }, "label");
+          t.textContent = label(d * CELL_CM);
+          guides.appendChild(t);
+        }
+      }
+      this._aheadLine = this._el("g", {}, "ahead");
+      this._aheadLine.appendChild(this._el("line", { x1: COLS / 2, y1: 0, x2: COLS / 2, y2: viewRows }, "ahead"));
+      this._aheadLine.appendChild(this._el("line", { x1: 0, y1: viewRows / 2, x2: COLS, y2: viewRows / 2 }, "ahead"));
+    } else {
+      for (let r = 2; r < ROWS; r += 2) {
+        const y = this._distY(r * CELL_CM);
+        guides.appendChild(this._el("line", { x1: 0, y1: y, x2: COLS, y2: y }, "gridline"));
+        const t = this._el("text", { x: -0.25, y: y + 0.2, "text-anchor": "end" }, "label");
+        t.textContent = label(r * CELL_CM);
+        guides.appendChild(t);
+      }
+      this._aheadLine = this._el("line", { x1: AHEAD_COL, y1: 0, x2: AHEAD_COL, y2: ROWS }, "ahead");
     }
-    this._aheadLine = this._el("line", { x1: AHEAD_COL, y1: 0, x2: AHEAD_COL, y2: ROWS }, "ahead");
     guides.appendChild(this._aheadLine);
     this._svg.appendChild(guides);
 
@@ -241,6 +276,8 @@ class AqaraFp400ZoneCard extends HTMLElement {
       for (let c = 0; c < COLS; c++) {
         const rect = this._el("rect", { x: c, y: this._rowY(r), width: 1, height: 1 }, "cell");
         rect.dataset.index = r * COLS + c;
+        // rows outside the ceiling window exist in the mask but the app never shows them
+        if (this._ceiling && (r < CEILING_ROW0 || r >= CEILING_ROW0 + CEILING_ROWS)) rect.style.display = "none";
         cellLayer.appendChild(rect);
         this._cells.push(rect);
       }
@@ -259,25 +296,36 @@ class AqaraFp400ZoneCard extends HTMLElement {
     this._svg.appendChild(this._targetLayer);
   }
 
-  // wall | left_corner | right_corner: the card's config, else the device's side-install setting
+  // wall | left_corner | right_corner | ceiling: the card's config, else the device's install
+  // mode (top mount = ceiling) and side-install setting
   _mount() {
     if (this._config.mount) return this._config.mount;
-    // The select's entity ID follows its translated name ("Side install position"); the shorter
-    // "_side_install" is kept for setups that renamed it.
+    // The selects' entity IDs follow their translated names ("Install mode", "Side install
+    // position"); the shorter "_side_install" is kept for setups that renamed it.
     const base = this._config.entity.replace(/^sensor\./, "select.").replace(/_zones$/, "");
     const states = this._hass?.states || {};
+    if (states[base + "_install_mode"]?.state === "top_mount") return "ceiling";
     const state = (states[base + "_side_install_position"] || states[base + "_side_install"])?.state;
     return state === "left_corner" || state === "right_corner" ? state : "wall";
   }
 
   // Draw the sensor where it is mounted. Corner mounts keep the same cell grid (verified on a
   // left-corner unit: the cell next to the sensor is row 0, column 0), so only the glyph moves
-  // and the straight-ahead line goes away.
+  // and the straight-ahead line goes away. A ceiling unit looks down from the middle of its
+  // 16 x 16 window (the grid itself is rebuilt for that, see _buildGrid).
   _placeSensor(mode) {
     if (mode === this._sensorMode) return;
     this._sensorMode = mode;
     const g = this._sensorGlyph;
     g.innerHTML = "";
+    if (mode === "ceiling") {
+      const [cx, cy] = [COLS / 2, CEILING_ROWS / 2];
+      g.appendChild(this._el("circle", { cx, cy, r: 1.4 }, "sensor-halo"));
+      g.appendChild(this._el("circle", { cx, cy, r: 0.42 }, "sensor"));
+      g.appendChild(this._el("circle", { cx, cy, r: 0.18, fill: "var(--card-background-color, #fff)" }, "sensor-eye"));
+      if (this._aheadLine) this._aheadLine.style.display = "";
+      return;
+    }
     const sy = this._top ? 0 : ROWS; // sensor edge
     const dir = this._top ? 1 : -1; // triangle points into the room
     const sx = mode === "left_corner" ? 0 : mode === "right_corner" ? COLS : AHEAD_COL;
@@ -383,6 +431,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     const rows = Number(state?.attributes?.grid_rows) || ROWS;
     COLS = cols;
     ROWS = rows;
+    this._ceiling = this._mount() === "ceiling";
     if (this._gridKey() !== this._gridDims) this._buildGrid();
     this._placeSensor(this._mount());
     root.querySelector(".title").textContent = this._config.title || state?.attributes?.friendly_name?.replace(/ Zones$/, "") || "FP400";
@@ -419,6 +468,8 @@ class AqaraFp400ZoneCard extends HTMLElement {
         rect.style.fill = this._zoneColor(zoneId);
       } else if (shadeOutside && !monitored.has(idx)) {
         rect.classList.add("outside");
+      } else if (this._ceiling && (idx % COLS === 0 || idx % COLS === COLS - 1)) {
+        rect.classList.add("edge"); // the app marks the outermost columns as "edge"
       }
       if (!editingRegion && this._active > 0 && zoneId === null && !rect.classList.contains("outside")) {
         rect.classList.add("hover-zone");
@@ -438,13 +489,14 @@ class AqaraFp400ZoneCard extends HTMLElement {
     this._targetLayer.innerHTML = "";
     for (const t of targets) {
       const cx = Math.min(COLS - 0.3, Math.max(0.3, AHEAD_COL - t.x / CELL_CM));
-      const cy = Math.min(ROWS - 0.3, Math.max(0.3, this._distY(t.y)));
+      const cy = Math.min(this._viewRows() - 0.3, Math.max(0.3, this._distY(t.y)));
       const still = t.activity === "still";
       const person = !t.type || t.type === "person" || t.type === "child";
       if (!still && person) this._targetLayer.appendChild(this._el("circle", { cx, cy, r: 0.7 }, "target-halo"));
       const dot = this._el("circle", { cx, cy, r: 0.36 }, "target" + (still ? " still" : "") + (person ? "" : " other"));
       const title = this._el("title");
-      title.textContent = `${TARGET_LABELS[t.type] || "Person"} ${t.id}: ${this._fmtDist(t.y)} ahead, ${this._fmtDist(Math.abs(t.x))} ${t.x < 0 ? "right" : "left"}, ${t.activity}${t.zones?.length ? ", in " + t.zones.map((z) => this._zoneLabel(z, zones)).join(", ") : ""}`;
+      const along = this._ceiling ? `${this._fmtDist(Math.abs(t.y))} ${t.y < 0 ? "back" : "forward"}` : `${this._fmtDist(t.y)} ahead`;
+      title.textContent = `${TARGET_LABELS[t.type] || "Person"} ${t.id}: ${along}, ${this._fmtDist(Math.abs(t.x))} ${t.x < 0 ? "right" : "left"}, ${t.activity}${t.zones?.length ? ", in " + t.zones.map((z) => this._zoneLabel(z, zones)).join(", ") : ""}`;
       dot.appendChild(title);
       // a click on a dot offers to forget it (ghosts); stop it reaching the painting handler
       dot.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); this._forget = t.id; this._controlsKey = null; this._render(); });

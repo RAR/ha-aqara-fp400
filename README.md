@@ -152,7 +152,7 @@ type: custom:aqara-fp400-matter-zone-card
 entity: sensor.aqara_spatial_multi_sensor_fp400_radar_zones
 title: Master bedroom      # optional
 sensor_at: top             # optional; top (like the Aqara app) or bottom
-mount: wall                # optional; wall, left_corner or right_corner — defaults to the device's side-install setting
+mount: wall                # optional; wall, left_corner, right_corner or ceiling — defaults to the device's install mode and side-install setting
 units: auto                # optional; auto (follow Home Assistant's unit system), metric or imperial
 ```
 
@@ -161,8 +161,12 @@ system: metres, or feet when the system is US customary (the ruler stays on the 
 6′7″, …, since the cells are 50 cm). `units: metric` or `units: imperial` overrides that.
 
 Corner mounts use the same cell grid; the card draws the sensor in that corner (verified on a left-corner unit, where
-the cell next to the sensor is row 0, column 0; right-corner mirrors it, untested). Set the mounting in the Aqara app
-or with `select.<name>_radar_side_install_position`.
+the cell next to the sensor is row 0, column 0; right-corner mirrors it, untested). A ceiling unit (install mode *Top
+mount*) gets the Aqara app's ceiling view: a 16 × 16 window with the sensor in the middle, which is rows 2 to 17 of the
+same cell mask (worked out from a ceiling unit's zones in #20; the app shades the outermost columns as "edge", so does
+the card). Which way a tracked person's `y` runs on a ceiling unit is not verified yet, so the live dots may be mirrored
+there. Set the mounting in the Aqara app or with `select.<name>_radar_install_mode` and
+`select.<name>_radar_side_install_position`.
 
 Pick a layer at the top (Zones, or one of the three regions), select a zone chip or **Add zone**, then click or drag on
 the grid to paint (painting over another zone's cell moves the cell; **Erase** removes cells from any zone). The panel
