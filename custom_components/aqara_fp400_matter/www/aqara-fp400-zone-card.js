@@ -237,7 +237,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     const used = new Set(regions.monitoring);
     for (const zone of zones.values()) for (const idx of zone.cells) used.add(idx);
     let box = null;
-    if (this._config.crop && !this._ceiling && editingRegion !== "monitoring" && used.size) {
+    if (this._config.crop && !this._ceiling && editingRegion !== "monitoring" && regions.monitoring.size) {
       let r0 = ROWS, r1 = -1, c0 = COLS, c1 = -1;
       for (const idx of used) {
         const r = Math.floor(idx / COLS), c = idx % COLS;
