@@ -14,9 +14,9 @@
  *   mount: wall | left_corner | right_corner | ceiling
  *                                           (optional; default follows select.<device>_install_mode and
  *                                            select.<device>_side_install_position)
- *   crop: true                              (optional; show only the monitored area and the zones instead of
- *                                            the whole grid. Not used on a ceiling. Painting the Monitoring
- *                                            layer shows the whole grid again)
+ *   crop: true                              (optional; show only the monitored area, the other regions and the zones
+ *                                            instead of the whole grid. The sensor stays in view. Not used on a
+ *                                            ceiling. Painting the Monitoring layer shows the whole grid again)
  */
 
 // Defaults; the Zones sensor reports grid_cols/grid_rows and the card follows those.
@@ -230,14 +230,16 @@ class AqaraFp400ZoneCard extends HTMLElement {
     return `${Math.floor(inches / 12)}′${inches % 12}″`;
   }
 
-  // crop: true draws only the bounding box of the monitoring range and the zones (plus half a cell),
-  // so a small room does not leave most of the card empty. The distance labels move to the cropped edge.
+  // crop: true draws only the bounding box of the monitoring range, the other regions and the zones (plus
+  // half a cell), so a small room does not leave most of the card empty. The sensor's edge always stays in
+  // the box, so the picture keeps its orientation. The distance labels move to the cropped edge.
   _applyCrop(zones, regions, editingRegion) {
     const grid = this.shadowRoot.querySelector(".grid");
-    const used = new Set(regions.monitoring);
-    for (const zone of zones.values()) for (const idx of zone.cells) used.add(idx);
     let box = null;
     if (this._config.crop && !this._ceiling && editingRegion !== "monitoring" && regions.monitoring.size) {
+      const used = new Set();
+      for (const key of REGION_KEYS) for (const idx of regions[key]) used.add(idx);
+      for (const zone of zones.values()) for (const idx of zone.cells) used.add(idx);
       let r0 = ROWS, r1 = -1, c0 = COLS, c1 = -1;
       for (const idx of used) {
         const r = Math.floor(idx / COLS), c = idx % COLS;
@@ -249,9 +251,21 @@ class AqaraFp400ZoneCard extends HTMLElement {
       const top = this._top ? r0 : ROWS - 1 - r1;
       const bottom = this._top ? r1 + 1 : ROWS - r0;
       box = { x0: Math.max(0, c0 - 0.5), x1: Math.min(COLS, c1 + 1.5), y0: Math.max(0, top - 0.5), y1: Math.min(ROWS, bottom + 0.5) };
+      // keep the sensor glyph (on the near edge) in view, see _placeSensor
+      const mode = this._mount();
+      const sx = mode === "left_corner" ? 0 : mode === "right_corner" ? COLS : AHEAD_COL;
+      const sy = this._top ? 0 : ROWS;
+      box.x0 = Math.max(0, Math.min(box.x0, sx - 0.6));
+      box.x1 = Math.min(COLS, Math.max(box.x1, sx + 0.6));
+      box.y0 = Math.min(box.y0, sy);
+      box.y1 = Math.max(box.y1, sy);
     }
     const b = box || { x0: 0, x1: COLS, y0: 0, y1: this._viewRows() };
-    this._svg.setAttribute("viewBox", `${b.x0 - GUTTER} ${b.y0} ${b.x1 - b.x0 + GUTTER} ${b.y1 - b.y0}`);
+    this._box = b; // tracked people are clamped to it
+    const view = `${b.x0 - GUTTER} ${b.y0} ${b.x1 - b.x0 + GUTTER} ${b.y1 - b.y0}`;
+    if (view === this._viewKey) return; // render runs several times a second with live tracking
+    this._viewKey = view;
+    this._svg.setAttribute("viewBox", view);
     grid.style.aspectRatio = `${b.x1 - b.x0 + GUTTER} / ${b.y1 - b.y0}`;
     this._svg.querySelectorAll("text.label").forEach((t) => t.setAttribute("x", b.x0 - 0.25));
   }
@@ -262,6 +276,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
 
   _buildGrid() {
     this._gridDims = this._gridKey();
+    this._viewKey = null; // the view box is set again by _applyCrop
     this._svg.innerHTML = "";
     const viewRows = this._viewRows();
     this._svg.setAttribute("viewBox", `${-GUTTER} 0 ${COLS + GUTTER} ${viewRows}`);
@@ -518,8 +533,9 @@ class AqaraFp400ZoneCard extends HTMLElement {
 
     this._targetLayer.innerHTML = "";
     for (const t of targets) {
-      const cx = Math.min(COLS - 0.3, Math.max(0.3, AHEAD_COL - t.x / CELL_CM));
-      const cy = Math.min(this._viewRows() - 0.3, Math.max(0.3, this._distY(t.y)));
+      const bx = this._box || { x0: 0, x1: COLS, y0: 0, y1: this._viewRows() };
+      const cx = Math.min(bx.x1 - 0.3, Math.max(bx.x0 + 0.3, AHEAD_COL - t.x / CELL_CM));
+      const cy = Math.min(bx.y1 - 0.3, Math.max(bx.y0 + 0.3, this._distY(t.y)));
       const still = t.activity === "still";
       const person = !t.type || t.type === "person" || t.type === "child";
       if (!still && person) this._targetLayer.appendChild(this._el("circle", { cx, cy, r: 0.7 }, "target-halo"));

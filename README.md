@@ -157,9 +157,9 @@ sensor_at: top             # optional; top (like the Aqara app) or bottom
 units: auto                # optional; auto (follow Home Assistant's unit system), metric or imperial
 ```
 
-With `crop: true` the card shows just the box around the monitoring range and the zones, which helps in a small room
-where most of the grid is outside the monitored area. Painting the Monitoring layer shows the whole grid again, so the
-range can still be widened. It has no effect on a ceiling unit.
+With `crop: true` the card shows just the box around the monitoring range, the other regions and the zones, which helps in a
+small room where most of the grid is outside the monitored area. The sensor's edge always stays in view. Painting the
+Monitoring layer shows the whole grid again, so the range can still be widened. It has no effect on a ceiling unit.
 
 Distances on the card (the ruler down the side and the tooltip on a tracked person) follow Home Assistant's unit
 system: metres, or feet when the system is US customary (the ruler stays on the metre cell edges and reads 3′3″,
