@@ -60,6 +60,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     this._active = 1;
     this._pointerDown = false;
     this._paintValue = null;
+    this._box = null; // visible part of the grid, see _applyCrop
     if (!this.shadowRoot) this._build();
   }
 
@@ -181,9 +182,9 @@ class AqaraFp400ZoneCard extends HTMLElement {
     const grid = root.querySelector(".grid");
     grid.addEventListener("pointerdown", (ev) => this._onPointer(ev, true));
     grid.addEventListener("pointermove", (ev) => this._onPointer(ev, false));
-    grid.addEventListener("pointerup", () => (this._pointerDown = false));
-    grid.addEventListener("pointercancel", () => (this._pointerDown = false));
-    grid.addEventListener("pointerleave", () => (this._pointerDown = false));
+    grid.addEventListener("pointerup", () => this._endStroke());
+    grid.addEventListener("pointercancel", () => this._endStroke());
+    grid.addEventListener("pointerleave", () => this._endStroke());
   }
 
   _el(tag, attrs = {}, cls = "") {
@@ -233,8 +234,11 @@ class AqaraFp400ZoneCard extends HTMLElement {
   // crop: true draws only the bounding box of the monitoring range, the other regions and the zones (plus
   // half a cell), so a small room does not leave most of the card empty. The sensor's edge always stays in
   // the box, so the picture keeps its orientation. The distance labels move to the cropped edge.
+  // The box holds still during a stroke and only grows while there are unsaved changes; Save, Revert and
+  // switching layers reset it.
   _applyCrop(zones, regions, editingRegion) {
     const grid = this.shadowRoot.querySelector(".grid");
+    if (this._config.crop && this._pointerDown && this._viewKey) return; // no shifting under the pointer
     let box = null;
     if (this._config.crop && !this._ceiling && editingRegion !== "monitoring" && regions.monitoring.size) {
       const used = new Set();
@@ -259,9 +263,13 @@ class AqaraFp400ZoneCard extends HTMLElement {
       box.x1 = Math.min(COLS, Math.max(box.x1, sx + 0.6));
       box.y0 = Math.min(box.y0, sy);
       box.y1 = Math.max(box.y1, sy);
+      const old = (this._edit || this._regionEdit) && this._box;
+      if (old) {
+        box = { x0: Math.min(box.x0, old.x0), x1: Math.max(box.x1, old.x1), y0: Math.min(box.y0, old.y0), y1: Math.max(box.y1, old.y1) };
+      }
     }
     const b = box || { x0: 0, x1: COLS, y0: 0, y1: this._viewRows() };
-    this._box = b; // tracked people are clamped to it
+    this._box = b; // also what tracked people are clamped to
     const view = `${b.x0 - GUTTER} ${b.y0} ${b.x1 - b.x0 + GUTTER} ${b.y1 - b.y0}`;
     if (view === this._viewKey) return; // render runs several times a second with live tracking
     this._viewKey = view;
@@ -277,6 +285,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
   _buildGrid() {
     this._gridDims = this._gridKey();
     this._viewKey = null; // the view box is set again by _applyCrop
+    this._box = null;
     this._svg.innerHTML = "";
     const viewRows = this._viewRows();
     this._svg.setAttribute("viewBox", `${-GUTTER} 0 ${COLS + GUTTER} ${viewRows}`);
@@ -631,6 +640,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
       b.addEventListener("click", () => {
         if (this._mode === key) return;
         this._mode = key;
+        this._box = null;
         if (key === "zones" && !zones.has(this._active)) this._active = [...zones.keys()].sort((a, b) => a - b)[0] || 1;
         this._render();
       });
@@ -759,7 +769,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
       ? "Click or drag on the grid to paint the selected zone. Painting over another zone moves those cells."
       : "No zones yet. Each zone becomes its own occupancy sensor in Home Assistant.";
     const removingAll = this._confirmedEmpty && this._zones().size === 0;
-    this._actionButtons(hint, !!this._edit, () => { this._edit = null; this._confirmedEmpty = false; this._render(); }, () => this._save(), removingAll ? `This removes all ${this._entityZones().size} zones from the device. Press Save again to confirm.` : null);
+    this._actionButtons(hint, !!this._edit, () => { this._edit = null; this._confirmedEmpty = false; this._box = null; this._render(); }, () => this._save(), removingAll ? `This removes all ${this._entityZones().size} zones from the device. Press Save again to confirm.` : null);
   }
 
   _esc(text) {
@@ -830,7 +840,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     panel.appendChild(clear);
 
     const dirty = !!(this._regionEdit && this._regionEdit.key === key);
-    this._actionButtons("Click or drag on the grid to add cells; drag from a filled cell to remove.", dirty, () => { this._regionEdit = null; this._render(); }, () => this._saveRegion());
+    this._actionButtons("Click or drag on the grid to add cells; drag from a filled cell to remove.", dirty, () => { this._regionEdit = null; this._box = null; this._render(); }, () => this._saveRegion());
   }
 
   _actionButtons(hint, dirty, onRevert, onSave, warning = null) {
@@ -871,6 +881,12 @@ class AqaraFp400ZoneCard extends HTMLElement {
     if (this._mode === "zones") this._paintZone(index, down);
     else this._paintRegion(index, down);
     this._render();
+  }
+
+  _endStroke() {
+    if (!this._pointerDown) return;
+    this._pointerDown = false;
+    this._render(); // the cropped box catches up with what was painted
   }
 
   _paintZone(index, down) {
@@ -940,13 +956,19 @@ class AqaraFp400ZoneCard extends HTMLElement {
       type: zone.type || 0,
       cells: this._cellsToRowCol(zone.cells),
     }));
-    if (await this._runService("set_zones", { zones })) this._edit = null;
+    if (await this._runService("set_zones", { zones })) this._savedEdit("_edit");
   }
 
   async _saveRegion() {
     const key = this._mode;
     const cells = this._cellsToRowCol(this._regions()[key]);
-    if (await this._runService("set_region", { region: key, cells })) this._regionEdit = null;
+    if (await this._runService("set_region", { region: key, cells })) this._savedEdit("_regionEdit");
+  }
+
+  _savedEdit(which) {
+    this[which] = null;
+    this._box = null;
+    this._render();
   }
 }
 
