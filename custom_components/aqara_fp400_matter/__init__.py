@@ -87,6 +87,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: FP400ConfigEntry) -> boo
     matter_entry = matter_entries[0]
     legacy_owner = await _async_legacy_owner(hass)
     await _async_migrate_legacy(hass, entry, legacy_owner)
+    # Matter may have unloaded during those awaits (it reloads itself whenever the server
+    # connection drops); get_matter() would then raise IndexError, which Home Assistant treats
+    # as a permanent setup error (#23). Ask for a retry instead.
+    if matter_entry.state is not ConfigEntryState.LOADED:
+        raise ConfigEntryNotReady("The Matter integration is reloading")
     client = get_matter(hass).matter_client
     data = FP400Data()
     entry.runtime_data = data
