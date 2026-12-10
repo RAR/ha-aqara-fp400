@@ -153,8 +153,14 @@ entity: sensor.aqara_spatial_multi_sensor_fp400_radar_zones
 title: Master bedroom      # optional
 sensor_at: top             # optional; top (like the Aqara app) or bottom
 # mount: left_corner       # optional; wall, left_corner, right_corner or ceiling — leave it out to follow the device's install mode and side-install setting
+# crop: true               # optional; draw only the monitored area and the zones, not the whole grid
 units: auto                # optional; auto (follow Home Assistant's unit system), metric or imperial
 ```
+
+With `crop: true` the card shows just the box around the monitoring range, the other regions and the zones, which helps in a
+small room where most of the grid is outside the monitored area. The sensor's edge always stays in view. Painting the
+Monitoring layer shows the whole grid again, so the range can still be widened. It has no effect on a ceiling unit. While painting,
+the box holds still until you lift the finger or mouse button, then grows to fit. It shrinks again on Save or Revert.
 
 Distances on the card (the ruler down the side and the tooltip on a tracked person) follow Home Assistant's unit
 system: metres, or feet when the system is US customary (the ruler stays on the metre cell edges and reads 3′3″,
