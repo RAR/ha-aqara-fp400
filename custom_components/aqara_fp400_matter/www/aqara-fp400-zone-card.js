@@ -34,11 +34,94 @@ const GUTTER = 1.6; // left gutter (grid units) for the distance labels
 // Cool hues only, so a zone is never mistaken for the green/red/amber region outlines.
 const ZONE_COLORS = ["#4f8ef7", "#a35bf7", "#19b5c9", "#e0409a", "#6e6cf0", "#7fb3ff", "#c084fc", "#ff8ad8"];
 const REGION_KEYS = ["entry_exit", "interference", "monitoring"];
-const TARGET_LABELS = { person: "Person", not_person: "Not a person", fan: "Fan", pet: "Pet", curtain: "Curtain", green_plants: "Plant", sweeper: "Robot vacuum", air_purifier: "Air purifier", child: "Child", unknown: "Unknown target" };
 const REGION_META = {
-  entry_exit: { label: "Entry/Exit", color: "#3bbf6a", dash: "", help: "Where people walk in and out. Paint the doorway cells." },
-  interference: { label: "Interference", color: "#f75f4f", dash: "", help: "Things that fool the radar (fans, curtains). Paint them to ignore them." },
-  monitoring: { label: "Monitoring", color: "#f2b600", dash: "0.35 0.25", help: "The area the sensor watches. Cells outside it are ignored." },
+  entry_exit: { color: "#3bbf6a", dash: "" },
+  interference: { color: "#f75f4f", dash: "" },
+  monitoring: { color: "#f2b600", dash: "0.35 0.25" },
+};
+// Card texts per language. The card follows the user's Home Assistant language and falls back to English for a
+// missing language or key. {name} is filled in by _t().
+const STRINGS = {
+  en: {
+    "target.person": "Person", "target.not_person": "Not a person", "target.fan": "Fan", "target.pet": "Pet",
+    "target.curtain": "Curtain", "target.green_plants": "Plant", "target.sweeper": "Robot vacuum",
+    "target.air_purifier": "Air purifier", "target.child": "Child", "target.unknown": "Unknown target",
+    "region.entry_exit": "Entry/Exit", "region.entry_exit.help": "Where people walk in and out. Paint the doorway cells.",
+    "region.interference": "Interference", "region.interference.help": "Things that fool the radar (fans, curtains). Paint them to ignore them.",
+    "region.monitoring": "Monitoring", "region.monitoring.help": "The area the sensor watches. Cells outside it are ignored.",
+    "activity.active": "active", "activity.still": "still",
+    "people.one": "1 person", "people.other": "{n} people", "others": " + {n} other",
+    "live": " · live", "live_off": " · live tracking off", "entity_not_found": "entity not found",
+    "target_title": "{label} {id}: {along}, {side}, {activity}", "target_in": ", in {zones}",
+    "ahead": "{dist} ahead", "back": "{dist} back", "forward": "{dist} forward", "right": "{dist} right", "left": "{dist} left",
+    "sync.synced": "Synced", "sync.saving": "Saving…", "sync.unsaved": "Unsaved changes", "sync.error": "Error: {error}",
+    "sync.region_error": "Error: {region}: {error}", "sync.learning_left": "Learning… {n} s",
+    "sync.learning_reading": "Learning… reading zones", "sync.verifying": "Verifying…",
+    "sync.learning_done_one": "Learning done · 1 zone", "sync.learning_done_other": "Learning done · {n} zones",
+    "layer.zones": "Zones", "layer.zones.help": "Detection zones — each one becomes an occupancy sensor",
+    "zone": "Zone {id}", "new_zone": "New zone {id}",
+    "forget.name": "Person {id}",
+    "forget.meta": "Forget this target? The sensor drops it; a real person is picked up again within seconds. For a spot that keeps producing ghosts, paint it into the interference region.",
+    "cancel": "Cancel", "forget": "Forget",
+    "chip.select": "Select zone {id} to paint it", "chip.new": "New zone — paint cells on the grid",
+    "erase": "Erase", "erase.help": "Drag over cells to remove them from any zone", "erase.meta": "drag over cells to remove them from any zone",
+    "add_zone": "+ Add zone", "all_zones_used": "All {max} zones are in use",
+    "learn": "Learn", "learning": "Learning…",
+    "learn.help": "AI space background learning: the sensor watches the room for about half a minute and proposes zones itself",
+    "zone.meta_named": "zone {id} · ", "zone.meta": "{cells} · proximity {state}", "on": "on", "off": "off",
+    "rename": "Rename", "name": "Name", "proximity_off": "Proximity off", "proximity_on": "Proximity on",
+    "proximity.help": "The zone's proximity detection setting (field 3 of the zone struct)", "delete": "Delete",
+    "new_zone.meta": "paint cells on the grid to create it",
+    "hint.zones": "Click or drag on the grid to paint the selected zone. Painting over another zone moves those cells.",
+    "hint.no_zones": "No zones yet. Each zone becomes its own occupancy sensor in Home Assistant.",
+    "warn.remove_all": "This removes all {n} zones from the device. Press Save again to confirm.",
+    "name.placeholder": "Name (empty to clear)", "save_name": "Save name",
+    "cells.one": "1 cell", "cells": "{n} cells", "not_set": "not set", "full_range": "Full range", "clear": "Clear",
+    "full_range.help": "Monitor the whole grid", "clear.help": "Remove every cell of this region",
+    "hint.region": "Click or drag on the grid to add cells; drag from a filled cell to remove.",
+    "unsaved": "You have unsaved changes.", "revert": "Revert", "save": "Save", "save_anyway": "Save anyway",
+    "saving": "Saving…", "no_device": "Cannot resolve the device of {entity}",
+  },
+  nl: {
+    "target.person": "Persoon", "target.not_person": "Geen persoon", "target.fan": "Ventilator", "target.pet": "Huisdier",
+    "target.curtain": "Gordijn", "target.green_plants": "Plant", "target.sweeper": "Robotstofzuiger",
+    "target.air_purifier": "Luchtreiniger", "target.child": "Kind", "target.unknown": "Onbekend doel",
+    "region.entry_exit": "In-/uitgang", "region.entry_exit.help": "Waar mensen binnenkomen en weggaan. Kleur de cellen bij de deur.",
+    "region.interference": "Storing", "region.interference.help": "Dingen die de radar misleiden (ventilatoren, gordijnen). Kleur ze in om ze te negeren.",
+    "region.monitoring": "Bewaking", "region.monitoring.help": "Het gebied dat de sensor bewaakt. Cellen daarbuiten worden genegeerd.",
+    "activity.active": "actief", "activity.still": "stil",
+    "people.one": "1 persoon", "people.other": "{n} personen", "others": " + {n} overig",
+    "live": " · live", "live_off": " · live volgen uit", "entity_not_found": "entiteit niet gevonden",
+    "target_title": "{label} {id}: {along}, {side}, {activity}", "target_in": ", in {zones}",
+    "ahead": "{dist} vooruit", "back": "{dist} achter", "forward": "{dist} voor", "right": "{dist} rechts", "left": "{dist} links",
+    "sync.synced": "Gesynchroniseerd", "sync.saving": "Opslaan…", "sync.unsaved": "Niet-opgeslagen wijzigingen", "sync.error": "Fout: {error}",
+    "sync.region_error": "Fout: {region}: {error}", "sync.learning_left": "Leren… {n} s",
+    "sync.learning_reading": "Leren… zones uitlezen", "sync.verifying": "Controleren…",
+    "sync.learning_done_one": "Leren klaar · 1 zone", "sync.learning_done_other": "Leren klaar · {n} zones",
+    "layer.zones": "Zones", "layer.zones.help": "Detectiezones — elke zone wordt een aanwezigheidssensor",
+    "zone": "Zone {id}", "new_zone": "Nieuwe zone {id}",
+    "forget.name": "Persoon {id}",
+    "forget.meta": "Dit doel vergeten? De sensor laat het los; een echt persoon wordt binnen enkele seconden opnieuw opgepikt. Kleur een plek die steeds spookdoelen geeft in bij het storingsgebied.",
+    "cancel": "Annuleren", "forget": "Vergeten",
+    "chip.select": "Selecteer zone {id} om hem in te kleuren", "chip.new": "Nieuwe zone — kleur cellen in op het raster",
+    "erase": "Wissen", "erase.help": "Sleep over cellen om ze uit elke zone te verwijderen", "erase.meta": "sleep over cellen om ze uit elke zone te verwijderen",
+    "add_zone": "+ Zone toevoegen", "all_zones_used": "Alle {max} zones zijn in gebruik",
+    "learn": "Leren", "learning": "Leren…",
+    "learn.help": "AI-achtergrondleren van de ruimte: de sensor bekijkt de kamer ongeveer een halve minuut en stelt zelf zones voor",
+    "zone.meta_named": "zone {id} · ", "zone.meta": "{cells} · nabijheid {state}", "on": "aan", "off": "uit",
+    "rename": "Hernoemen", "name": "Naam geven", "proximity_off": "Nabijheid uit", "proximity_on": "Nabijheid aan",
+    "proximity.help": "De instelling nabijheidsdetectie van de zone (veld 3 van de zonestructuur)", "delete": "Verwijderen",
+    "new_zone.meta": "kleur cellen in op het raster om hem te maken",
+    "hint.zones": "Klik of sleep op het raster om de geselecteerde zone in te kleuren. Over een andere zone kleuren verplaatst die cellen.",
+    "hint.no_zones": "Nog geen zones. Elke zone wordt een eigen aanwezigheidssensor in Home Assistant.",
+    "warn.remove_all": "Dit verwijdert alle {n} zones van het apparaat. Druk nogmaals op Opslaan om te bevestigen.",
+    "name.placeholder": "Naam (leeg om te wissen)", "save_name": "Naam opslaan",
+    "cells.one": "1 cel", "cells": "{n} cellen", "not_set": "niet ingesteld", "full_range": "Volledig bereik", "clear": "Wissen",
+    "full_range.help": "Het hele raster bewaken", "clear.help": "Alle cellen van dit gebied verwijderen",
+    "hint.region": "Klik of sleep op het raster om cellen toe te voegen; sleep vanaf een gevulde cel om te verwijderen.",
+    "unsaved": "Je hebt niet-opgeslagen wijzigingen.", "revert": "Terugzetten", "save": "Opslaan", "save_anyway": "Toch opslaan",
+    "saving": "Opslaan…", "no_device": "Kan het apparaat van {entity} niet vinden",
+  },
 };
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -71,6 +154,29 @@ class AqaraFp400ZoneCard extends HTMLElement {
 
   getCardSize() {
     return 8;
+  }
+
+  // the user's Home Assistant language if the card has texts for it (also "nl" for "nl-BE"), else English
+  _lang() {
+    const lang = String(this._hass?.locale?.language || this._hass?.language || "en").toLowerCase();
+    if (STRINGS[lang]) return lang;
+    return STRINGS[lang.split("-")[0]] ? lang.split("-")[0] : "en";
+  }
+
+  // a card text in the user's language with its {name} placeholders filled in from vars
+  _t(key, vars = {}) {
+    const text = STRINGS[this._lang()][key] ?? STRINGS.en[key] ?? key;
+    return text.replace(/\{(\w+)\}/g, (m, name) => (name in vars ? String(vars[name]) : m));
+  }
+
+  // "1 cell" / "5 cells"
+  _cellsText(n) {
+    return n === 1 ? this._t("cells.one") : this._t("cells", { n });
+  }
+
+  // the device's activity value (active, still) in the user's language; other values as they are
+  _activity(value) {
+    return STRINGS[this._lang()][`activity.${value}`] ?? value;
   }
 
   // ---------------------------------------------------------------- build
@@ -461,7 +567,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
   // "Bed" if the zone is named, else "Zone 3"
   _zoneLabel(id, zones) {
     const name = (zones || this._entityZones()).get(id)?.name;
-    return name ? name : `Zone ${id}`;
+    return name ? name : this._t("zone", { id });
   }
 
   // background learning: the Zones sensor says until when the device is busy and what came out
@@ -496,8 +602,8 @@ class AqaraFp400ZoneCard extends HTMLElement {
     const people = targets.filter((t) => !t.type || t.type === "person" || t.type === "child").length;
     const others = targets.length - people;
     root.querySelector(".sub-text").textContent = state
-      ? `${people === 1 ? "1 person" : `${people} people`}${others ? ` + ${others} other` : ""}${activity && activity !== "unknown" ? ` · ${activity}` : ""}${live ? " · live" : " · live tracking off"}`
-      : "entity not found";
+      ? `${people === 1 ? this._t("people.one") : this._t("people.other", { n: people })}${others ? this._t("others", { n: others }) : ""}${activity && activity !== "unknown" ? ` · ${this._activity(activity)}` : ""}${live ? this._t("live") : this._t("live_off")}`
+      : this._t("entity_not_found");
     this._renderSync(state);
 
     const zones = this._zones();
@@ -550,8 +656,10 @@ class AqaraFp400ZoneCard extends HTMLElement {
       if (!still && person) this._targetLayer.appendChild(this._el("circle", { cx, cy, r: 0.7 }, "target-halo"));
       const dot = this._el("circle", { cx, cy, r: 0.36 }, "target" + (still ? " still" : "") + (person ? "" : " other"));
       const title = this._el("title");
-      const along = this._ceiling ? `${this._fmtDist(Math.abs(t.y))} ${t.y < 0 ? "back" : "forward"}` : `${this._fmtDist(t.y)} ahead`;
-      title.textContent = `${TARGET_LABELS[t.type] || "Person"} ${t.id}: ${along}, ${this._fmtDist(Math.abs(t.x))} ${t.x < 0 ? "right" : "left"}, ${t.activity}${t.zones?.length ? ", in " + t.zones.map((z) => this._zoneLabel(z, zones)).join(", ") : ""}`;
+      const along = this._ceiling ? this._t(t.y < 0 ? "back" : "forward", { dist: this._fmtDist(Math.abs(t.y)) }) : this._t("ahead", { dist: this._fmtDist(t.y) });
+      const label = this._t(STRINGS.en[`target.${t.type}`] ? `target.${t.type}` : "target.person");
+      const side = this._t(t.x < 0 ? "right" : "left", { dist: this._fmtDist(Math.abs(t.x)) });
+      title.textContent = this._t("target_title", { label, id: t.id, along, side, activity: this._activity(t.activity) }) + (t.zones?.length ? this._t("target_in", { zones: t.zones.map((z) => this._zoneLabel(z, zones)).join(", ") }) : "");
       dot.appendChild(title);
       // a click on a dot offers to forget it (ghosts); stop it reaching the painting handler
       dot.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); this._forget = t.id; this._controlsKey = null; this._render(); });
@@ -567,6 +675,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
       REGION_KEYS.map((k) => regions[k].size),
       state?.attributes?.max_zones,
       this._learning(state).active,
+      this._lang(),
     ]);
     if (key !== this._controlsKey) {
       this._controlsKey = key;
@@ -597,32 +706,32 @@ class AqaraFp400ZoneCard extends HTMLElement {
 
   _renderSync(state) {
     const el = this.shadowRoot.querySelector(".sync");
-    let text = "Synced";
+    let text = this._t("sync.synced");
     let cls = "";
     const dirty = this._mode === "zones" ? !!this._edit : !!(this._regionEdit && this._regionEdit.key === this._mode);
     if (this._saving) {
-      text = "Saving…";
+      text = this._t("sync.saving");
       cls = "busy";
     } else if (dirty) {
-      text = "Unsaved changes";
+      text = this._t("sync.unsaved");
       cls = "dirty";
     } else {
       const rstate = this._hass.states[this._regionsEntity()]?.attributes;
       // a region error is shown on every layer: a rejected monitoring range matters even while editing zones
       const badRegion = REGION_KEYS.find((k) => rstate?.error?.[k]);
-      const regionError = badRegion && `Error: ${REGION_META[badRegion].label}: ${rstate.error[badRegion]}`;
+      const regionError = badRegion && this._t("sync.region_error", { region: this._t(`region.${badRegion}`), error: rstate.error[badRegion] });
       if (this._mode === "zones") {
         const learning = this._learning(state);
-        if (learning.active) [text, cls] = [learning.left ? `Learning… ${learning.left} s` : "Learning… reading zones", "busy"];
-        else if (state?.attributes?.pending) [text, cls] = ["Verifying…", "busy"];
-        else if (state?.attributes?.error) [text, cls] = ["Error: " + state.attributes.error, "bad"];
+        if (learning.active) [text, cls] = [learning.left ? this._t("sync.learning_left", { n: learning.left }) : this._t("sync.learning_reading"), "busy"];
+        else if (state?.attributes?.pending) [text, cls] = [this._t("sync.verifying"), "busy"];
+        else if (state?.attributes?.error) [text, cls] = [this._t("sync.error", { error: state.attributes.error }), "bad"];
         else if (regionError) [text, cls] = [regionError, "bad"];
-        else if (learning.fresh) text = `Learning done · ${learning.zones === 1 ? "1 zone" : `${learning.zones} zones`}`;
+        else if (learning.fresh) text = learning.zones === 1 ? this._t("sync.learning_done_one") : this._t("sync.learning_done_other", { n: learning.zones });
         // tick the countdown (and clear the "done" note) without waiting for a state change
         clearTimeout(this._learnTick);
         if (learning.active || learning.fresh) this._learnTick = setTimeout(() => { this._controlsKey = null; this._render(); }, 1000);
-      } else if (rstate?.pending?.[this._mode]) [text, cls] = ["Verifying…", "busy"];
-      else if (rstate?.error?.[this._mode]) [text, cls] = ["Error: " + rstate.error[this._mode], "bad"];
+      } else if (rstate?.pending?.[this._mode]) [text, cls] = [this._t("sync.verifying"), "busy"];
+      else if (rstate?.error?.[this._mode]) [text, cls] = [this._t("sync.error", { error: rstate.error[this._mode] }), "bad"];
       else if (regionError) [text, cls] = [regionError, "bad"];
     }
     el.textContent = text;
@@ -646,10 +755,10 @@ class AqaraFp400ZoneCard extends HTMLElement {
       });
       bar.appendChild(b);
     };
-    mk("zones", `Zones${zones.size ? ` (${zones.size})` : ""}`, `<span class="dot zones"></span>`, "Detection zones — each one becomes an occupancy sensor");
+    mk("zones", `${this._t("layer.zones")}${zones.size ? ` (${zones.size})` : ""}`, `<span class="dot zones"></span>`, this._t("layer.zones.help"));
     for (const key of REGION_KEYS) {
       const m = REGION_META[key];
-      mk(key, m.label, `<span class="dot ring" style="color:${m.color}${regions[key].size ? "" : ";opacity:0.4"}"></span>`, m.help);
+      mk(key, this._t(`region.${key}`), `<span class="dot ring" style="color:${m.color}${regions[key].size ? "" : ";opacity:0.4"}"></span>`, this._t(`region.${key}.help`));
     }
   }
 
@@ -667,18 +776,18 @@ class AqaraFp400ZoneCard extends HTMLElement {
   // offered after a click on a target dot: the sensor drops that track (a real person comes back)
   _forgetPanel(panel) {
     const id = this._forget;
-    panel.innerHTML = `<span class="name">Person ${id}</span>
-      <span class="meta">Forget this target? The sensor drops it; a real person is picked up again within seconds. For a spot that keeps producing ghosts, paint it into the interference region.</span><span class="spacer"></span>`;
+    panel.innerHTML = `<span class="name">${this._esc(this._t("forget.name", { id }))}</span>
+      <span class="meta">${this._t("forget.meta")}</span><span class="spacer"></span>`;
     const group = document.createElement("span");
     group.className = "btns";
     const cancel = document.createElement("button");
     cancel.className = "secondary small";
-    cancel.textContent = "Cancel";
+    cancel.textContent = this._t("cancel");
     cancel.addEventListener("click", () => { this._forget = null; this._render(); });
     group.appendChild(cancel);
     const forget = document.createElement("button");
     forget.className = "secondary small danger";
-    forget.textContent = "Forget";
+    forget.textContent = this._t("forget");
     forget.disabled = this._saving;
     forget.addEventListener("click", async () => {
       await this._runService("remove_target", { target_id: id });
@@ -699,16 +808,16 @@ class AqaraFp400ZoneCard extends HTMLElement {
       const exists = zones.has(id);
       const chip = document.createElement("span");
       chip.className = "chip" + (this._active === id ? " active" : "") + (exists ? "" : " new");
-      chip.innerHTML = `<span class="dot" style="background:${this._zoneColor(id)}"></span><span>${exists ? this._esc(this._zoneLabel(id, zones)) : `Zone ${id}`}</span>` + (exists ? `<span class="n">${zones.get(id).cells.size}</span>` : "");
-      chip.title = exists ? `Select zone ${id} to paint it` : "New zone — paint cells on the grid";
+      chip.innerHTML = `<span class="dot" style="background:${this._zoneColor(id)}"></span><span>${this._esc(exists ? this._zoneLabel(id, zones) : this._t("zone", { id }))}</span>` + (exists ? `<span class="n">${zones.get(id).cells.size}</span>` : "");
+      chip.title = exists ? this._t("chip.select", { id }) : this._t("chip.new");
       chip.addEventListener("click", () => { this._active = id; this._render(); });
       tools.appendChild(chip);
     }
     if (zones.size) {
       const erase = document.createElement("span");
       erase.className = "chip erase" + (this._active === 0 ? " active" : "");
-      erase.innerHTML = `<span class="dot"></span><span>Erase</span>`;
-      erase.title = "Drag over cells to remove them from any zone";
+      erase.innerHTML = `<span class="dot"></span><span>${this._t("erase")}</span>`;
+      erase.title = this._t("erase.help");
       erase.addEventListener("click", () => { this._active = 0; this._render(); });
       tools.appendChild(erase);
     }
@@ -716,17 +825,17 @@ class AqaraFp400ZoneCard extends HTMLElement {
     if (!adding) {
       const add = document.createElement("button");
       add.className = "ghost";
-      add.textContent = "+ Add zone";
+      add.textContent = this._t("add_zone");
       add.disabled = !nextId || this._saving;
-      add.title = nextId ? "" : `All ${max} zones are in use`;
+      add.title = nextId ? "" : this._t("all_zones_used", { max });
       add.addEventListener("click", () => { this._active = nextId; this._render(); });
       tools.appendChild(add);
     }
     const learning = this._learning(state);
     const learn = document.createElement("button");
     learn.className = "ghost";
-    learn.textContent = learning.active ? "Learning…" : "Learn";
-    learn.title = "AI space background learning: the sensor watches the room for about half a minute and proposes zones itself";
+    learn.textContent = learning.active ? this._t("learning") : this._t("learn");
+    learn.title = this._t("learn.help");
     learn.disabled = this._saving || learning.active || !!this._edit;
     learn.addEventListener("click", async () => { await this._runService("start_learning", {}); this._controlsKey = null; this._render(); });
     tools.appendChild(learn);
@@ -735,41 +844,41 @@ class AqaraFp400ZoneCard extends HTMLElement {
     if (zones.has(this._active)) {
       const zone = zones.get(this._active);
       panel.innerHTML = `<span class="name"><span class="dot" style="background:${this._zoneColor(this._active)}"></span>${this._esc(this._zoneLabel(this._active, zones))}</span>
-        <span class="meta">${zone.name ? `zone ${this._active} · ` : ""}${zone.cells.size} cells · proximity ${zone.proximity ? "on" : "off"}</span><span class="spacer"></span>`;
+        <span class="meta">${zone.name ? this._t("zone.meta_named", { id: this._active }) : ""}${this._t("zone.meta", { cells: this._cellsText(zone.cells.size), state: this._t(zone.proximity ? "on" : "off") })}</span><span class="spacer"></span>`;
       const group = document.createElement("span");
       group.className = "btns";
       const rename = document.createElement("button");
       rename.className = "secondary small";
-      rename.textContent = zone.name ? "Rename" : "Name";
+      rename.textContent = zone.name ? this._t("rename") : this._t("name");
       rename.disabled = this._saving;
       rename.addEventListener("click", () => this._renameZone(panel, this._active, zone.name));
       group.appendChild(rename);
       const toggle = document.createElement("button");
       toggle.className = "secondary small";
-      toggle.textContent = zone.proximity ? "Proximity off" : "Proximity on";
-      toggle.title = "The zone's proximity detection setting (field 3 of the zone struct)";
+      toggle.textContent = zone.proximity ? this._t("proximity_off") : this._t("proximity_on");
+      toggle.title = this._t("proximity.help");
       toggle.disabled = this._saving;
       toggle.addEventListener("click", () => this._toggleProximity(this._active));
       group.appendChild(toggle);
       const del = document.createElement("button");
       del.className = "secondary small danger";
-      del.textContent = "Delete";
+      del.textContent = this._t("delete");
       del.disabled = this._saving;
       del.addEventListener("click", () => this._deleteZone(this._active));
       group.appendChild(del);
       panel.appendChild(group);
     } else if (adding) {
-      panel.innerHTML = `<span class="name"><span class="dot" style="background:${this._zoneColor(this._active)}"></span>New zone ${this._active}</span>
-        <span class="meta">paint cells on the grid to create it</span>`;
+      panel.innerHTML = `<span class="name"><span class="dot" style="background:${this._zoneColor(this._active)}"></span>${this._esc(this._t("new_zone", { id: this._active }))}</span>
+        <span class="meta">${this._t("new_zone.meta")}</span>`;
     } else if (this._active === 0) {
-      panel.innerHTML = `<span class="name">Erase</span><span class="meta">drag over cells to remove them from any zone</span>`;
+      panel.innerHTML = `<span class="name">${this._t("erase")}</span><span class="meta">${this._t("erase.meta")}</span>`;
     }
 
     const hint = zones.size || adding
-      ? "Click or drag on the grid to paint the selected zone. Painting over another zone moves those cells."
-      : "No zones yet. Each zone becomes its own occupancy sensor in Home Assistant.";
+      ? this._t("hint.zones")
+      : this._t("hint.no_zones");
     const removingAll = this._confirmedEmpty && this._zones().size === 0;
-    this._actionButtons(hint, !!this._edit, () => { this._edit = null; this._confirmedEmpty = false; this._box = null; this._render(); }, () => this._save(), removingAll ? `This removes all ${this._entityZones().size} zones from the device. Press Save again to confirm.` : null);
+    this._actionButtons(hint, !!this._edit, () => { this._edit = null; this._confirmedEmpty = false; this._box = null; this._render(); }, () => this._save(), removingAll ? this._t("warn.remove_all", { n: this._entityZones().size }) : null);
   }
 
   _esc(text) {
@@ -778,23 +887,23 @@ class AqaraFp400ZoneCard extends HTMLElement {
 
   // swap the zone panel for a name box; the name is stored by the integration, not on the device
   _renameZone(panel, id, current) {
-    panel.innerHTML = `<span class="name"><span class="dot" style="background:${this._zoneColor(id)}"></span>Zone ${id}</span>`;
+    panel.innerHTML = `<span class="name"><span class="dot" style="background:${this._zoneColor(id)}"></span>${this._esc(this._t("zone", { id }))}</span>`;
     const input = document.createElement("input");
     input.className = "name-input";
     input.maxLength = 32;
-    input.placeholder = "Name (empty to clear)";
+    input.placeholder = this._t("name.placeholder");
     input.value = current || "";
     panel.appendChild(input);
     const group = document.createElement("span");
     group.className = "btns";
     const cancel = document.createElement("button");
     cancel.className = "secondary small";
-    cancel.textContent = "Cancel";
+    cancel.textContent = this._t("cancel");
     cancel.addEventListener("click", () => { this._controlsKey = null; this._render(); });
     group.appendChild(cancel);
     const save = document.createElement("button");
     save.className = "small";
-    save.textContent = "Save name";
+    save.textContent = this._t("save_name");
     const submit = async () => {
       await this._runService("set_zone_name", { zone_id: id, name: input.value.trim() });
       this._controlsKey = null;
@@ -824,12 +933,12 @@ class AqaraFp400ZoneCard extends HTMLElement {
     const key = this._mode;
     const meta = REGION_META[key];
     const count = regions[key].size;
-    panel.innerHTML = `<span class="name"><span class="dot" style="background:${meta.color}"></span>${meta.label}</span><span class="meta">${count ? `${count} cells` : "not set"} · ${meta.help}</span><span class="spacer"></span>`;
+    panel.innerHTML = `<span class="name"><span class="dot" style="background:${meta.color}"></span>${this._t(`region.${key}`)}</span><span class="meta">${count ? this._cellsText(count) : this._t("not_set")} · ${this._t(`region.${key}.help`)}</span><span class="spacer"></span>`;
     const clear = document.createElement("button");
     clear.className = "secondary small";
     const inverted = key === "monitoring";
-    clear.textContent = inverted ? "Full range" : "Clear";
-    clear.title = inverted ? "Monitor the whole grid" : "Remove every cell of this region";
+    clear.textContent = inverted ? this._t("full_range") : this._t("clear");
+    clear.title = inverted ? this._t("full_range.help") : this._t("clear.help");
     clear.disabled = this._saving || (inverted ? count === ROWS * COLS : count === 0);
     clear.addEventListener("click", () => {
       const cells = this._startRegionEdit(key);
@@ -840,26 +949,26 @@ class AqaraFp400ZoneCard extends HTMLElement {
     panel.appendChild(clear);
 
     const dirty = !!(this._regionEdit && this._regionEdit.key === key);
-    this._actionButtons("Click or drag on the grid to add cells; drag from a filled cell to remove.", dirty, () => { this._regionEdit = null; this._box = null; this._render(); }, () => this._saveRegion());
+    this._actionButtons(this._t("hint.region"), dirty, () => { this._regionEdit = null; this._box = null; this._render(); }, () => this._saveRegion());
   }
 
   _actionButtons(hint, dirty, onRevert, onSave, warning = null) {
     const footer = this.shadowRoot.querySelector(".footer");
     footer.classList.toggle("dirty", dirty);
     footer.classList.toggle("warn", !!warning);
-    footer.querySelector(".hint").textContent = warning || (dirty ? "You have unsaved changes." : hint);
+    footer.querySelector(".hint").textContent = warning || (dirty ? this._t("unsaved") : hint);
     const actions = footer.querySelector(".actions");
     actions.innerHTML = "";
 
     const revert = document.createElement("button");
     revert.className = "ghost";
-    revert.textContent = "Revert";
+    revert.textContent = this._t("revert");
     revert.disabled = !dirty || this._saving;
     revert.addEventListener("click", onRevert);
     actions.appendChild(revert);
 
     const save = document.createElement("button");
-    save.textContent = this._saving ? "Saving…" : warning ? "Save anyway" : "Save";
+    save.textContent = this._saving ? this._t("saving") : warning ? this._t("save_anyway") : this._t("save");
     save.disabled = !dirty || this._saving;
     save.addEventListener("click", onSave);
     actions.appendChild(save);
@@ -925,7 +1034,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     error.textContent = "";
     const deviceId = this._deviceId();
     if (!deviceId) {
-      error.textContent = "Cannot resolve the device of " + this._config.entity;
+      error.textContent = this._t("no_device", { entity: this._config.entity });
       return false;
     }
     this._saving = true;

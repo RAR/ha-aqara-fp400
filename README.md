@@ -166,6 +166,9 @@ Distances on the card (the ruler down the side and the tooltip on a tracked pers
 system: metres, or feet when the system is US customary (the ruler stays on the metre cell edges and reads 3′3″,
 6′7″, …, since the cells are 50 cm). `units: metric` or `units: imperial` overrides that.
 
+The card's texts follow the user's Home Assistant language; English and Dutch are included, and any other language
+falls back to English. To add one, add a block to `STRINGS` at the top of `www/aqara-fp400-zone-card.js`.
+
 Corner mounts use the same cell grid; the card draws the sensor in that corner (the cell next to the sensor is row 0,
 column 0 on a left-corner unit and row 0, column 15 on a right-corner one, from the units in #8 and #21). A ceiling
 unit (install mode *Top mount*) gets the Aqara app's ceiling view: a 16 × 16 window with the sensor in the middle,
