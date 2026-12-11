@@ -1,0 +1,270 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Ergänzt jeden Aqara FP400, den die Matter-Integration kennt, um Zonen, Live-Positionen und Einrichtungsbefehle. Eine Einrichtung von vor 1.4.0 (Integration aqara_fp400) wird übernommen: Gerät, Entitäten und Zonennamen wandern in diesen Eintrag."
+      }
+    },
+    "abort": {
+      "matter_not_loaded": "Zuerst muss die Matter-Integration eingerichtet werden.",
+      "single_instance_allowed": "Bereits eingerichtet."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "zones": {
+        "name": "Zonen"
+      },
+      "targets": {
+        "name": "Getrackte Personen"
+      },
+      "target_x": {
+        "name": "Ziel {index} x"
+      },
+      "target_y": {
+        "name": "Ziel {index} y"
+      },
+      "last_motion": {
+        "name": "Letzte Bewegung",
+        "state": {
+          "enter": "Betreten",
+          "left": "Verlassen",
+          "left_in": "Von links herein",
+          "right_out": "Nach rechts hinaus",
+          "right_in": "Von rechts herein",
+          "left_out": "Nach links hinaus",
+          "access": "Genähert",
+          "away": "Entfernt",
+          "unrecognized": "Nicht erkannt"
+        }
+      },
+      "activity_state": {
+        "name": "Aktivität",
+        "state": {
+          "unknown": "Unbekannt",
+          "active": "Aktiv",
+          "still": "Ruhig"
+        }
+      },
+      "human_count": {
+        "name": "Personenanzahl"
+      },
+      "install_status": {
+        "name": "Montagelage",
+        "state": {
+          "level_facing_up": "Waagerecht, nach oben gerichtet",
+          "level_tilted_facing_up": "Waagerecht, geneigt nach oben",
+          "level_reverse_tilted_facing_up": "Waagerecht, gegenläufig geneigt nach oben",
+          "side_facing_forward": "Seitlich, nach vorn gerichtet",
+          "side_reverse_facing_forward": "Seitlich, umgekehrt nach vorn gerichtet",
+          "top_facing_down": "An der Decke, nach unten gerichtet",
+          "tilted_facing_down": "Geneigt, nach unten gerichtet",
+          "reverse_tilted_facing_down": "Gegenläufig geneigt, nach unten gerichtet",
+          "invalid": "Ungültig"
+        }
+      },
+      "install_angle": {
+        "name": "Montagewinkel"
+      },
+      "regions": {
+        "name": "Bereiche"
+      },
+      "zone_motion": {
+        "name": "Zone {id} letzte Bewegung",
+        "state": {
+          "enter": "Betreten",
+          "left": "Verlassen",
+          "left_in": "Von links herein",
+          "right_out": "Nach rechts hinaus",
+          "right_in": "Von rechts herein",
+          "left_out": "Nach links hinaus",
+          "access": "Genähert",
+          "away": "Entfernt",
+          "unrecognized": "Nicht erkannt"
+        }
+      }
+    },
+    "switch": {
+      "live_tracking": {
+        "name": "Live-Tracking"
+      }
+    },
+    "button": {
+      "start_learning": {
+        "name": "Hintergrundlernen starten"
+      },
+      "clear_zones": {
+        "name": "Zonen löschen"
+      }
+    },
+    "select": {
+      "install_mode": {
+        "name": "Montageart",
+        "state": {
+          "unknown": "Unbekannt",
+          "side_mount": "Wandmontage",
+          "top_mount": "Deckenmontage"
+        }
+      },
+      "side_install": {
+        "name": "Position bei Wandmontage",
+        "state": {
+          "unknown": "Unbekannt",
+          "wall": "Wand",
+          "left_corner": "Linke Ecke",
+          "right_corner": "Rechte Ecke"
+        }
+      },
+      "coordinate_reverse": {
+        "name": "Koordinaten spiegeln",
+        "state": {
+          "disabled": "Aus",
+          "enabled": "An",
+          "auto": "Automatisch"
+        }
+      },
+      "detection_direction": {
+        "name": "Erfassungsrichtung",
+        "state": {
+          "omnidirectional": "Alle Richtungen",
+          "left_right": "Links/rechts"
+        }
+      },
+      "proximity_distance_level": {
+        "name": "Annäherungsdistanz",
+        "state": {
+          "far": "Weit",
+          "medium": "Mittel",
+          "near": "Nah"
+        }
+      }
+    },
+    "number": {
+      "install_height": {
+        "name": "Montagehöhe"
+      },
+      "zone_off_delay": {
+        "name": "Ausschaltverzögerung Zonenbelegung"
+      }
+    },
+    "binary_sensor": {
+      "zone_occupancy": {
+        "name": "Zone {id} Belegung"
+      }
+    }
+  },
+  "services": {
+    "set_zones": {
+      "name": "Zonen festlegen",
+      "description": "Ersetzt alle Erfassungszonen. Zellen sind [Zeile, Spalte] im Raster aus 20 Zeilen x 16 Spalten (Zeile 0 am nächsten zum Sensor, Spalte 8 geradeaus) oder ein Bereich \"Zeilen,Spalten\" wie \"3-4,6-10\".",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Der FP400."
+        },
+        "zones": {
+          "name": "Zonen",
+          "description": "Liste der Zonen mit ID (1-8), Zellen, optionalem Typ und optionalem proximity_detection-Flag."
+        }
+      }
+    },
+    "clear_zones": {
+      "name": "Zonen löschen",
+      "description": "Entfernt alle Zonen.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Der FP400."
+        }
+      }
+    },
+    "subscribe_location": {
+      "name": "Positionsdaten abonnieren",
+      "description": "Überträgt die Positionen der Ziele für die angegebene Dauer. Der Schalter Live-Tracking tut das dauerhaft.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Der FP400."
+        },
+        "timeout": {
+          "name": "Dauer",
+          "description": "Sekunden, höchstens 3600."
+        }
+      }
+    },
+    "start_learning": {
+      "name": "Hintergrundlernen starten",
+      "description": "Startet das KI-Hintergrundlernen des Raums (Erkennung von Rändern und Störquellen).",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Der FP400."
+        }
+      }
+    },
+    "set_region": {
+      "name": "Bereich festlegen",
+      "description": "Legt einen Ein-/Ausgangs-, Stör- oder Überwachungsbereich als Menge von Rasterzellen fest.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Der zu konfigurierende FP400."
+        },
+        "region": {
+          "name": "Bereich",
+          "description": "Welcher Bereich festgelegt wird."
+        },
+        "cells": {
+          "name": "Zellen",
+          "description": "Zellen als [[Zeile, Spalte], ...] oder als Bereich \"Zeilen,Spalten\" wie \"3-6,4-8\"."
+        }
+      }
+    },
+    "clear_region": {
+      "name": "Bereich löschen",
+      "description": "Löscht einen Ein-/Ausgangs-, Stör- oder Überwachungsbereich.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Der zu konfigurierende FP400."
+        },
+        "region": {
+          "name": "Bereich",
+          "description": "Welcher Bereich gelöscht wird."
+        }
+      }
+    },
+    "remove_target": {
+      "name": "Getracktes Ziel vergessen",
+      "description": "Lässt den Sensor ein getracktes Ziel verwerfen, z. B. ein Geisterziel durch einen Ventilator oder Vorhang. Eine echte Person wird innerhalb von Sekunden wieder erfasst.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Der FP400."
+        },
+        "target_id": {
+          "name": "Ziel",
+          "description": "Die ID des Ziels, wie sie der Sensor für getrackte Personen anzeigt."
+        }
+      }
+    },
+    "set_zone_name": {
+      "name": "Zone benennen",
+      "description": "Gibt einer Erfassungszone einen Namen. Namen speichert Home Assistant (der Sensor kennt keine) und zeigt sie im Zonen-Sensor, in den Sensoren für die letzte Bewegung je Zone und in der Zonenkarte. Ein leerer Name entfernt ihn.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Der FP400."
+        },
+        "zone_id": {
+          "name": "Zone",
+          "description": "Zonen-ID (1-8)."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Der Name. Leer lassen, um ihn zu entfernen."
+        }
+      }
+    }
+  }
+}

@@ -166,7 +166,7 @@ Distances on the card (the ruler down the side and the tooltip on a tracked pers
 system: metres, or feet when the system is US customary (the ruler stays on the metre cell edges and reads 3′3″,
 6′7″, …, since the cells are 50 cm). `units: metric` or `units: imperial` overrides that.
 
-The card's texts follow the user's Home Assistant language; English and Dutch are included, and any other language
+The card's texts follow the user's Home Assistant language; English, Dutch and German are included, and any other language
 falls back to English. To add one, add a block to `STRINGS` at the top of `www/aqara-fp400-zone-card.js`.
 
 Corner mounts use the same cell grid; the card draws the sensor in that corner (the cell next to the sensor is row 0,
