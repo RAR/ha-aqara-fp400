@@ -912,6 +912,11 @@ async def test_zone_occupancy_from_events(hass: HomeAssistant, matter_client: Ma
     await hass.async_block_till_done()
     assert hass.states.get(ZONE1_OCCUPANCY).state == "off"
 
+    # someone comes back without entering zone 1: the access from before the room emptied is gone
+    await _push_attribute(hass, matter_client, fp400, "1/1030/0", 1)
+    await hass.async_block_till_done()
+    assert hass.states.get(ZONE1_OCCUPANCY).state == "off"
+
     # the sensor goes away with its zone
     await hass.services.async_call(
         "aqara_fp400_matter",

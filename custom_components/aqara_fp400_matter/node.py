@@ -802,6 +802,9 @@ class FP400Node:
 
     def _handle_attribute_updated(self, cluster: int, attribute: int) -> None:
         # _on_attribute_updated has stored the new value in node_data; read it from there.
+        if cluster == CLUSTER_OCCUPANCY_SENSING and not self._attr(SENSOR_ENDPOINT, cluster, 0):
+            # Nobody is in any zone any more, whatever the last enter/access event said.
+            self.zone_event_presence.clear()
         if (cluster == CLUSTER_RADAR and attribute == ATTR_HUMAN_COUNT and self.human_count == 0) or (
             cluster == CLUSTER_OCCUPANCY_SENSING and not self._attr(SENSOR_ENDPOINT, cluster, 0)
         ):
