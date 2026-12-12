@@ -157,17 +157,16 @@ MOTION_EVENTS = {
 MOTION_UNRECOGNIZED = "unrecognized"
 MOTION_OPTIONS = [*MOTION_EVENTS.values(), MOTION_UNRECOGNIZED]
 # What a zone's MotionDetected event says about presence inside it (the fallback for the per-zone
-# occupancy sensors while live tracking is off): the "in"/enter/access codes put someone in the zone,
-# the "out"/left/away codes take them out.
+# occupancy sensors while live tracking is off): the "in"/enter codes put someone in the zone, the
+# "out"/left codes take them out. access/away only say someone moves towards or away from the sensor,
+# wherever they are: they leave the zone's presence as it was.
 MOTION_PRESENCE = {
     "enter": True,
     "left_in": True,
     "right_in": True,
-    "access": True,
     "left": False,
     "right_out": False,
     "left_out": False,
-    "away": False,
 }
 # Per-zone occupancy: how long a zone stays occupied after the last sign of someone in it, so a
 # tracker dropout or a slow leave event does not flap the sensor. Adjustable with the number entity.

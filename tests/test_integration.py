@@ -887,7 +887,7 @@ async def test_zone_occupancy_from_tracking(hass: HomeAssistant, matter_client: 
 
 
 async def test_zone_occupancy_from_events(hass: HomeAssistant, matter_client: MagicMock, fp400) -> None:
-    """Without live tracking the zone's own enter/access and leave events drive the sensor."""
+    """Without live tracking the zone's own enter and leave events drive the sensor."""
     await hass.services.async_call("number", "set_value", {"entity_id": OFF_DELAY, "value": 0}, blocking=True)
     fp400.node_data.attributes["3/291503115/1"] = 1  # endpoint 3 is zone 1
     await _push_attribute(hass, matter_client, fp400, "1/1030/0", 1)  # room occupied
@@ -906,13 +906,17 @@ async def test_zone_occupancy_from_events(hass: HomeAssistant, matter_client: Ma
     assert hass.states.get(ZONE1_OCCUPANCY).state == "on"
     await motion(1, 2)  # left
     assert hass.states.get(ZONE1_OCCUPANCY).state == "off"
+    # approaching or moving away from the sensor says nothing about being in the zone
     await motion(6, 3)  # access
+    assert hass.states.get(ZONE1_OCCUPANCY).state == "off"
+    await motion(0, 4)  # enter
+    await motion(7, 5)  # away
     assert hass.states.get(ZONE1_OCCUPANCY).state == "on"
     await _push_attribute(hass, matter_client, fp400, "1/1030/0", 0)  # room empty
     await hass.async_block_till_done()
     assert hass.states.get(ZONE1_OCCUPANCY).state == "off"
 
-    # someone comes back without entering zone 1: the access from before the room emptied is gone
+    # someone comes back without entering zone 1: the enter from before the room emptied is gone
     await _push_attribute(hass, matter_client, fp400, "1/1030/0", 1)
     await hass.async_block_till_done()
     assert hass.states.get(ZONE1_OCCUPANCY).state == "off"
