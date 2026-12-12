@@ -225,6 +225,8 @@ async def test_live_tracking_switch(hass: HomeAssistant, matter_client: MagicMoc
         blocking=True,
     )
     assert hass.states.get("switch.aqara_spatial_multi_sensor_fp400_radar_live_tracking").state == "off"
+    # switching off ends the device's stream instead of letting the last 3600 s subscription run out
+    assert matter_client.send_command.call_args.kwargs["payload"] == {"timeout": 1}
 
 
 async def test_config_entities(hass: HomeAssistant, matter_client: MagicMock, fp400) -> None:
