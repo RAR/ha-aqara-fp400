@@ -128,3 +128,17 @@ set_zone_name:
       example: Bed
       selector:
         text:
+set_software_zones:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          filter:
+            - integration: aqara_fp400_matter
+            - integration: matter
+    zones:
+      required: true
+      example: '[{"id": 1, "name": "Desk", "x0": -60, "y0": 100, "x1": 60, "y1": 220, "off_delay": 120}]'
+      selector:
+        object:

@@ -150,6 +150,9 @@
     "binary_sensor": {
       "zone_occupancy": {
         "name": "Zone {id} bezetting"
+      },
+      "software_zone_occupancy": {
+        "name": "Softwarezone {id} aanwezigheid"
       }
     }
   },
@@ -263,6 +266,20 @@
         "name": {
           "name": "Naam",
           "description": "De naam; laat leeg om hem te wissen."
+        }
+      }
+    },
+    "set_software_zones": {
+      "name": "Softwarezones instellen",
+      "description": "Vervangt de softwarezones: rechthoeken in cm in het eigen x/y-stelsel van de sensor die Home Assistant vergelijkt met de gevolgde posities. Elke zone krijgt een aanwezigheidssensor. Ze hebben live volgen nodig en worden door Home Assistant bewaard, niet op het apparaat. De zonekaart tekent ze op de laag Software.",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De FP400."
+        },
+        "zones": {
+          "name": "Zones",
+          "description": "De volledige lijst. Elk item heeft id (1-16), x0, y0, x1, y1 in cm en een optionele naam en een optionele off_delay in seconden (standaard: de gedeelde uitschakelvertraging van zones); een lege lijst verwijdert ze allemaal."
         }
       }
     }

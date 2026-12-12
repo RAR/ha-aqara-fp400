@@ -49,6 +49,7 @@ from .const import (
     LOCATION_STOP_S,
     LOCATION_SUBSCRIPTION_S,
     LOGGER,
+    MAX_SOFTWARE_ZONES,
     MAX_ZONES,
     MOTION_EVENTS,
     MOTION_PRESENCE,
@@ -103,6 +104,35 @@ class Zone:
             "zoneProximityDetectionEnable": self.proximity_detection,
             "cells": mask,  # label before matterjs-server 1.5.6
             "enabled": self.proximity_detection,  # label before matterjs-server 1.5.6
+        }
+
+
+@dataclass
+class SoftwareZone:
+    """A rectangle in cm, in the sensor's own x/y frame, kept by Home Assistant rather than the device."""
+
+    zone_id: int
+    x0: int
+    y0: int
+    x1: int
+    y1: int
+    name: str = ""
+    off_delay: float | None = None  # seconds; None follows the shared zone off delay
+
+    def contains(self, x: int, y: int) -> bool:
+        """True when the position is inside the rectangle (edges included)."""
+        return self.x0 <= x <= self.x1 and self.y0 <= y <= self.y1
+
+    def as_dict(self) -> dict[str, Any]:
+        """Dict for the zones sensor attributes and for storage."""
+        return {
+            "id": self.zone_id,
+            "name": self.name,
+            "x0": self.x0,
+            "y0": self.y0,
+            "x1": self.x1,
+            "y1": self.y1,
+            "off_delay": self.off_delay,
         }
 
 
@@ -253,6 +283,8 @@ class FP400Node:
     zone_motion: dict[int, tuple[str, datetime]] = field(default_factory=dict)  # zone id -> (event, when)
     zone_names: dict[int, str] = field(default_factory=dict)
     save_zone_names: Callable[[dict[int, str]], None] | None = None
+    software_zones: list[SoftwareZone] = field(default_factory=list)
+    save_software_zones: Callable[[list[SoftwareZone]], None] | None = None
     learning_until: datetime | None = None
     learning_finished_at: datetime | None = None
     learning_zones: int | None = None  # zones on the device after the last learning run
@@ -333,6 +365,43 @@ class FP400Node:
             self.zone_names.pop(zone_id, None)
         if self.save_zone_names is not None:
             self.save_zone_names(dict(self.zone_names))
+        self._notify()
+
+    @callback
+    def set_software_zones(self, zones: list[SoftwareZone]) -> None:
+        """Replace the software zones (rectangles are put in min/max order)."""
+        ids = [zone.zone_id for zone in zones]
+        if len(set(ids)) != len(ids):
+            raise ValueError("software zone ids must be unique")
+        if len(zones) > MAX_SOFTWARE_ZONES:
+            raise ValueError(f"at most {MAX_SOFTWARE_ZONES} software zones are supported")
+        old = {z.zone_id: z for z in self.software_zones}
+        new = sorted(
+            (
+                SoftwareZone(
+                    z.zone_id, min(z.x0, z.x1), min(z.y0, z.y1), max(z.x0, z.x1), max(z.y0, z.y1), z.name, z.off_delay
+                )
+                for z in zones
+            ),
+            key=lambda z: z.zone_id,
+        )
+        for zone in new:
+            if zone.x1 <= zone.x0 or zone.y1 <= zone.y0:
+                raise ValueError(f"software zone {zone.zone_id} has no area")
+        self.software_zones = new
+        for zone in new:  # a wait armed with the old delay or rectangle must not outlive the change
+            before = old.get(zone.zone_id)
+            if before is not None and (before.off_delay, before.x0, before.y0, before.x1, before.y1) != (
+                zone.off_delay,
+                zone.x0,
+                zone.y0,
+                zone.x1,
+                zone.y1,
+            ):
+                self._cancel_zone_off(-zone.zone_id)
+        if self.save_software_zones is not None:
+            self.save_software_zones(list(self.software_zones))
+        self._update_zone_occupancy()
         self._notify()
 
     @property
@@ -484,19 +553,25 @@ class FP400Node:
         presence in the meantime cancels it.
         """
         changed = False
-        zone_ids = {zone.zone_id for zone in self.zones}
+        # Software zones share these tables under their negated id (device zone ids are 1..8).
+        zone_ids = {zone.zone_id for zone in self.zones} | {-zone.zone_id for zone in self.software_zones}
         for zone_id in [z for z in self.zone_occupied if z not in zone_ids]:  # zone deleted
             self._cancel_zone_off(zone_id)
             self.zone_occupied.pop(zone_id)
             self.zone_event_presence.pop(zone_id, None)
             changed = True
         room_occupied = self._room_occupied
+        presence = []
         for zone in self.zones:
-            zone_id = zone.zone_id
             if self.live_tracking:
                 present = self._zone_has_person(zone)
             else:
-                present = room_occupied and self.zone_event_presence.get(zone_id, False)
+                present = room_occupied and self.zone_event_presence.get(zone.zone_id, False)
+            presence.append((zone.zone_id, present))
+        for soft in self.software_zones:  # positions only: nothing to match without the stream
+            present = self.live_tracking and any(t.is_person and soft.contains(t.x, t.y) for t in self.targets)
+            presence.append((-soft.zone_id, present))
+        for zone_id, present in presence:
             reported = self.zone_occupied.get(zone_id, False)
             if present:
                 self._cancel_zone_off(zone_id)
@@ -504,17 +579,26 @@ class FP400Node:
                     self.zone_occupied[zone_id] = True
                     changed = True
             elif reported and zone_id not in self._zone_off_unsubs:
-                if self.zone_off_delay_s <= 0:
+                delay = self._off_delay(zone_id)
+                if delay <= 0:
                     self.zone_occupied[zone_id] = False
                     changed = True
                 else:
                     self._zone_off_unsubs[zone_id] = async_call_later(
-                        self.hass, self.zone_off_delay_s, partial(self._zone_off, zone_id)
+                        self.hass, delay, partial(self._zone_off, zone_id)
                     )
             elif not reported and zone_id not in self.zone_occupied:
                 self.zone_occupied[zone_id] = False
                 changed = True
         return changed
+
+    def _off_delay(self, zone_id: int) -> float:
+        """Seconds a zone stays on after the last sign of someone: its own for a software zone, else the shared one."""
+        if zone_id < 0:
+            soft = next((z for z in self.software_zones if z.zone_id == -zone_id), None)
+            if soft is not None and soft.off_delay is not None:
+                return soft.off_delay
+        return self.zone_off_delay_s
 
     @callback
     def _cancel_zone_off(self, zone_id: int) -> None:
@@ -534,6 +618,8 @@ class FP400Node:
         """Change the off delay; a shorter one is applied to zones already waiting to go empty."""
         self.zone_off_delay_s = max(0.0, seconds)
         for zone_id in list(self._zone_off_unsubs):
+            if zone_id < 0 and any(z.zone_id == -zone_id and z.off_delay is not None for z in self.software_zones):
+                continue  # a software zone with its own delay does not follow the shared one
             self._cancel_zone_off(zone_id)
         self._notify()
 

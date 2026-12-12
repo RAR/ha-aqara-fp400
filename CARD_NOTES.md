@@ -39,6 +39,13 @@ Commit + `git push origin main` when happy.
   discover — could be made more obvious.
 - Grid cell borders + region outlines + target dots can get busy; a design pass could calm the visual hierarchy.
 
-Current version: 1.6.5 (design pass 2026-09-21: segmented layer bar, cool-only zone palette, distance labels,
+Current version: 1.7.0 (design pass 2026-09-21: segmented layer bar, cool-only zone palette, distance labels,
 shaded area outside monitoring, selected-zone panel with Name / Proximity on-off / Delete, sync pill, footer Save bar). Commits are on `main` (github.com/RAR/ha-aqara-fp400). Full protocol/verification notes:
 `~/fp400/VERIFY_1196.md`, `~/fp400/NOTES.md`; upstream PR handoff `~/fp400/PR_NOTES.md`.
+
+## Software layer (issue #30)
+`this._mode === "software"`: rectangles in cm in the sensor's x/y frame (`software_zones` attribute of the Zones sensor, saved with
+`set_software_zones`). `_cmAt(ev)` inverts the card's own mapping (`x = (AHEAD_COL - cx) * 50`, `y` from `_distY`, so it works for
+wall, corner and ceiling) and snaps to 10 cm (half a foot on imperial). Dragging redraws the selected zone from the pressed corner;
+a click alone does nothing. Rectangles are drawn only on this layer; `crop` is off on it. Control rebuilds ignore rectangle sizes while the
+pointer is down (buttons must not be replaced under the pointer).

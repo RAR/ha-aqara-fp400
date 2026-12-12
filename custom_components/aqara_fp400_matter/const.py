@@ -186,8 +186,14 @@ SERVICE_SUBSCRIBE_LOCATION = "subscribe_location"
 SERVICE_START_LEARNING = "start_learning"
 SERVICE_REMOVE_TARGET = "remove_target"
 SERVICE_SET_ZONE_NAME = "set_zone_name"
+SERVICE_SET_SOFTWARE_ZONES = "set_software_zones"
 
 CONF_ZONE_NAMES = "zone_names"  # entry data: {serial: {zone id: name}}
+CONF_SOFTWARE_ZONES = "software_zones"  # entry data: {serial: [{"id", "name", "x0", "y0", "x1", "y1"}]}
+# Software zones: rectangles in cm that the integration matches tracked positions against. They are not
+# stored on the device, so they are not limited to its 50 cm cells or its zone count.
+MAX_SOFTWARE_ZONES = 16
+SOFTWARE_ZONE_LIMIT_CM = 2000  # coordinates outside +/- this are certainly a typo
 LEARNING_DEFAULT_S = 30
 LEARNING_MARGIN_S = 5  # read the zones back this long after the device should be done
 ZONE_NAME_MAX = 32

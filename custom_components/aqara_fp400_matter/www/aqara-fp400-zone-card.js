@@ -30,6 +30,8 @@ const CELL_CM = 50;
 const CEILING_ROW0 = 2;
 const CEILING_ROWS = 16;
 const FOOT_CM = 30.48;
+const SOFT_COLOR = "#795548";
+const MAX_SOFT_ZONES = 16;
 const GUTTER = 1.6; // left gutter (grid units) for the distance labels
 // Cool hues only, so a zone is never mistaken for the green/red/amber region outlines.
 const ZONE_COLORS = ["#4f8ef7", "#a35bf7", "#19b5c9", "#e0409a", "#6e6cf0", "#7fb3ff", "#c084fc", "#ff8ad8"];
@@ -81,6 +83,10 @@ const STRINGS = {
     "hint.region": "Click or drag on the grid to add cells; drag from a filled cell to remove.",
     "unsaved": "You have unsaved changes.", "revert": "Revert", "save": "Save", "save_anyway": "Save anyway",
     "saving": "Saving…", "no_device": "Cannot resolve the device of {entity}",
+    "layer.software": "Software", "layer.software.help": "Rectangles drawn with a fine snap and matched against the tracked positions (needs live tracking)",
+    "soft.hint": "Drag on the grid to draw the selected rectangle. Each one becomes an occupancy sensor.",
+    "soft.live_off": "Live tracking is off, so these zones stay empty until it is switched on.",
+    "soft.draw": "drag on the grid to draw it", "soft.delay": "Off delay (s)", "soft.delay.help": "Seconds the zone stays on after the last sign of someone; empty uses the shared zone off delay",
   },
   nl: {
     "target.person": "Persoon", "target.not_person": "Geen persoon", "target.fan": "Ventilator", "target.pet": "Huisdier",
@@ -121,6 +127,10 @@ const STRINGS = {
     "hint.region": "Klik of sleep op het raster om cellen toe te voegen; sleep vanaf een gevulde cel om te verwijderen.",
     "unsaved": "Je hebt niet-opgeslagen wijzigingen.", "revert": "Terugzetten", "save": "Opslaan", "save_anyway": "Toch opslaan",
     "saving": "Opslaan…", "no_device": "Kan het apparaat van {entity} niet vinden",
+    "layer.software": "Software", "layer.software.help": "Rechthoeken met fijne uitlijning, vergeleken met de gevolgde posities (live volgen nodig)",
+    "soft.hint": "Sleep op het raster om de geselecteerde rechthoek te tekenen. Elke rechthoek wordt een aanwezigheidssensor.",
+    "soft.live_off": "Live volgen staat uit, dus deze zones blijven leeg tot het wordt ingeschakeld.",
+    "soft.draw": "sleep op het raster om hem te tekenen", "soft.delay": "Uitschakelvertraging (s)", "soft.delay.help": "Seconden dat de zone aan blijft na het laatste teken van iemand; leeg gebruikt de gedeelde vertraging van zones",
   },
   de: {
     "target.person": "Person", "target.not_person": "Keine Person", "target.fan": "Ventilator", "target.pet": "Haustier",
@@ -161,6 +171,10 @@ const STRINGS = {
     "hint.region": "Auf das Raster klicken oder darüber ziehen, um Zellen hinzuzufügen. Von einer gefüllten Zelle aus ziehen, um Zellen zu entfernen.",
     "unsaved": "Es gibt ungespeicherte Änderungen.", "revert": "Verwerfen", "save": "Speichern", "save_anyway": "Trotzdem speichern",
     "saving": "Wird gespeichert…", "no_device": "Gerät von {entity} nicht gefunden",
+    "layer.software": "Software", "layer.software.help": "Rechtecke mit feinem Raster, abgeglichen mit den verfolgten Positionen (Live-Tracking nötig)",
+    "soft.hint": "Auf dem Raster ziehen, um das gewählte Rechteck zu zeichnen. Jedes Rechteck wird ein Anwesenheitssensor.",
+    "soft.live_off": "Live-Tracking ist aus, daher bleiben diese Zonen leer, bis es eingeschaltet wird.",
+    "soft.draw": "auf dem Raster ziehen, um sie zu zeichnen", "soft.delay": "Ausschaltverzögerung (s)", "soft.delay.help": "Sekunden, die die Zone nach dem letzten Anzeichen einer Person an bleibt; leer verwendet die gemeinsame Verzögerung der Zonen",
   },
 };
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -180,6 +194,9 @@ class AqaraFp400ZoneCard extends HTMLElement {
     this._mode = "zones"; // "zones" or a REGION_KEYS entry
     this._edit = null; // zones edit: Map<id, {cells:Set, proximity, type, name}>
     this._regionEdit = null; // region edit: {key, cells:Set}
+    this._softEdit = null; // software zones edit: Map<id, {name, x0, y0, x1, y1}> in cm
+    this._softActive = 1;
+    this._softDraw = null; // the rectangle being dragged: {id, anchor, name}
     this._active = 1;
     this._pointerDown = false;
     this._paintValue = null;
@@ -267,6 +284,10 @@ class AqaraFp400ZoneCard extends HTMLElement {
         .region-outline.dim { stroke-opacity: 0.55; }
         .target { fill: var(--primary-color); stroke: var(--card-background-color, #fff); stroke-width: 0.1; cursor: pointer; }
         .target.still { fill: var(--card-background-color, #fff); stroke: var(--primary-color); stroke-width: 0.12; }
+        .soft { fill: #795548; fill-opacity: 0.12; stroke: #795548; stroke-width: 0.08; stroke-dasharray: 0.3 0.2; pointer-events: none; }
+        .soft.active { stroke-width: 0.14; fill-opacity: 0.2; }
+        .soft.occupied { fill-opacity: 0.4; }
+        .soft-label { font-size: 0.7px; fill: #795548; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
         .target-halo { fill: var(--primary-color); fill-opacity: 0.18; }
         .target.other { fill: var(--secondary-text-color); stroke: var(--card-background-color, #fff); stroke-dasharray: 0.12 0.08; }
         .target.other.still { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); }
@@ -386,7 +407,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     const grid = this.shadowRoot.querySelector(".grid");
     if (this._config.crop && this._pointerDown && this._viewKey) return; // no shifting under the pointer
     let box = null;
-    if (this._config.crop && !this._ceiling && editingRegion !== "monitoring" && regions.monitoring.size) {
+    if (this._config.crop && !this._ceiling && editingRegion !== "monitoring" && this._mode !== "software" && regions.monitoring.size) {
       const used = new Set();
       for (const key of REGION_KEYS) for (const idx of regions[key]) used.add(idx);
       for (const zone of zones.values()) for (const idx of zone.cells) used.add(idx);
@@ -485,6 +506,9 @@ class AqaraFp400ZoneCard extends HTMLElement {
 
     this._regionLayer = this._el("g");
     this._svg.appendChild(this._regionLayer);
+
+    this._softLayer = this._el("g");
+    this._svg.appendChild(this._softLayer);
 
     this._sensorGlyph = this._el("g");
     this._svg.appendChild(this._sensorGlyph);
@@ -637,6 +661,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     const targetsState = this._hass.states[this._targetsEntity()];
     const targets = targetsState?.attributes?.targets || [];
     const live = !!targetsState?.attributes?.live_tracking;
+    this._live = live;
     root.querySelector(".live-dot").classList.toggle("on", live);
     const activity = targetsState?.attributes?.activity_state;
     const people = targets.filter((t) => !t.type || t.type === "person" || t.type === "child").length;
@@ -648,7 +673,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
 
     const zones = this._zones();
     const regions = this._regions();
-    const editingRegion = this._mode !== "zones" ? this._mode : null;
+    const editingRegion = REGION_KEYS.includes(this._mode) ? this._mode : null;
     const monitored = regions.monitoring;
     const shadeOutside = monitored.size > 0 && editingRegion !== "monitoring";
     this._applyCrop(zones, regions, editingRegion);
@@ -671,7 +696,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
       } else if (this._ceiling && (idx % COLS === 0 || idx % COLS === COLS - 1)) {
         rect.classList.add("edge"); // the app marks the outermost columns as "edge"
       }
-      if (!editingRegion && this._active > 0 && zoneId === null && !rect.classList.contains("outside")) {
+      if (!editingRegion && this._mode === "zones" && this._active > 0 && zoneId === null && !rect.classList.contains("outside")) {
         rect.classList.add("hover-zone");
         rect.style.fill = this._zoneColor(this._active);
       }
@@ -684,6 +709,20 @@ class AqaraFp400ZoneCard extends HTMLElement {
       const path = this._regionOutline(regions[key], REGION_META[key]);
       if (editingRegion) path.classList.add("dim");
       this._regionLayer.appendChild(path);
+    }
+
+    this._softLayer.innerHTML = "";
+    if (this._mode === "software") {
+      for (const [id, z] of this._soft()) {
+        const [ya, yb] = [this._distY(z.y0), this._distY(z.y1)];
+        const x = AHEAD_COL - z.x1 / CELL_CM;
+        const inside = targets.some((t) => (!t.type || t.type === "person" || t.type === "child") && t.x >= z.x0 && t.x <= z.x1 && t.y >= z.y0 && t.y <= z.y1);
+        const cls = "soft" + (id === this._softActive ? " active" : "") + (inside ? " occupied" : "");
+        this._softLayer.appendChild(this._el("rect", { x, y: Math.min(ya, yb), width: (z.x1 - z.x0) / CELL_CM, height: Math.abs(yb - ya) }, cls));
+        const label = this._el("text", { x: x + (z.x1 - z.x0) / CELL_CM / 2, y: (ya + yb) / 2 }, "soft-label");
+        label.textContent = z.name || String(id);
+        this._softLayer.appendChild(label);
+      }
     }
 
     this._targetLayer.innerHTML = "";
@@ -711,13 +750,18 @@ class AqaraFp400ZoneCard extends HTMLElement {
     // swallows the click.
     const key = JSON.stringify([
       this._mode, this._active, !!this._saving, !!this._edit, this._regionEdit?.key, !!this._confirmedEmpty, this._forget,
+      this._softActive, !!this._softEdit, this._live,
+      // the rectangle sizes are left out while dragging: the buttons must not be replaced under the pointer
+      [...this._soft()].map(([id, z]) => (this._pointerDown ? [id, z.name] : [id, z.name, z.off_delay, z.x0, z.y0, z.x1, z.y1])),
       [...zones].map(([id, z]) => [id, z.cells.size, z.proximity, z.name]),
       REGION_KEYS.map((k) => regions[k].size),
       state?.attributes?.max_zones,
       this._learning(state).active,
       this._lang(),
     ]);
-    if (key !== this._controlsKey) {
+    // a field in the panel being typed in keeps its focus: the controls are rebuilt after it loses it
+    const typing = !!this.shadowRoot.activeElement?.matches?.(".panel input");
+    if (key !== this._controlsKey && !typing) {
       this._controlsKey = key;
       this._renderLayers(zones, regions);
       this._renderTools(zones, regions, state);
@@ -748,7 +792,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     const el = this.shadowRoot.querySelector(".sync");
     let text = this._t("sync.synced");
     let cls = "";
-    const dirty = this._mode === "zones" ? !!this._edit : !!(this._regionEdit && this._regionEdit.key === this._mode);
+    const dirty = this._mode === "zones" ? !!this._edit : this._mode === "software" ? !!this._softEdit : !!(this._regionEdit && this._regionEdit.key === this._mode);
     if (this._saving) {
       text = this._t("sync.saving");
       cls = "busy";
@@ -800,6 +844,8 @@ class AqaraFp400ZoneCard extends HTMLElement {
       const m = REGION_META[key];
       mk(key, this._t(`region.${key}`), `<span class="dot ring" style="color:${m.color}${regions[key].size ? "" : ";opacity:0.4"}"></span>`, this._t(`region.${key}.help`));
     }
+    const soft = this._soft();
+    mk("software", `${this._t("layer.software")}${soft.size ? ` (${soft.size})` : ""}`, `<span class="dot" style="background:${SOFT_COLOR}"></span>`, this._t("layer.software.help"));
   }
 
   _renderTools(zones, regions, state) {
@@ -809,6 +855,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     panel.innerHTML = "";
     panel.className = "panel";
     if (this._mode === "zones") this._zoneTools(tools, panel, zones, state);
+    else if (this._mode === "software") this._softTools(tools, panel);
     else this._regionTools(tools, panel, regions);
     if (this._forget != null) this._forgetPanel(panel);
   }
@@ -1023,6 +1070,11 @@ class AqaraFp400ZoneCard extends HTMLElement {
     } else if (!this._pointerDown) {
       return;
     }
+    if (this._mode === "software") {
+      this._softPointer(ev, down);
+      this._render();
+      return;
+    }
     const cell = this.shadowRoot.elementFromPoint(ev.clientX, ev.clientY);
     const idx = cell?.dataset?.index;
     if (idx === undefined) return;
@@ -1035,7 +1087,167 @@ class AqaraFp400ZoneCard extends HTMLElement {
   _endStroke() {
     if (!this._pointerDown) return;
     this._pointerDown = false;
+    this._softDraw = null;
     this._render(); // the cropped box catches up with what was painted
+  }
+
+  // ---------------------------------------------------------------- software zones
+
+  _entitySoft() {
+    const zones = new Map();
+    for (const z of this._hass?.states[this._config.entity]?.attributes?.software_zones || []) {
+      zones.set(z.id, { name: z.name || "", x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, off_delay: z.off_delay ?? null });
+    }
+    return zones;
+  }
+
+  _soft() {
+    return this._softEdit || this._entitySoft();
+  }
+
+  _startSoftEdit() {
+    if (!this._softEdit) {
+      this._softEdit = new Map();
+      for (const [id, z] of this._entitySoft()) this._softEdit.set(id, { ...z });
+    }
+    return this._softEdit;
+  }
+
+  // the snap: 10 cm, or half a foot on a US customary card
+  _snapCm() {
+    return this._imperial() ? FOOT_CM / 2 : 10;
+  }
+
+  // a pointer position in the sensor's own x/y frame in cm (what the position stream uses), snapped
+  _cmAt(ev) {
+    const pt = this._svg.createSVGPoint();
+    pt.x = ev.clientX;
+    pt.y = ev.clientY;
+    const p = pt.matrixTransform(this._svg.getScreenCTM().inverse());
+    const snap = this._snapCm();
+    const x = (AHEAD_COL - p.x) * CELL_CM;
+    const y = (p.y - this._distY(0)) * (this._top ? 1 : -1) * CELL_CM;
+    const clamp = (v) => Math.max(-2000, Math.min(2000, Math.round(Math.round(v / snap) * snap)));
+    return { x: clamp(x), y: clamp(y) };
+  }
+
+  // press: remember the corner; drag: the selected rectangle follows from that corner to the pointer
+  _softPointer(ev, down) {
+    const p = this._cmAt(ev);
+    if (down) {
+      this._softDraw = { id: this._softActive, anchor: p };
+      return;
+    }
+    const d = this._softDraw;
+    if (!d) return;
+    const snap = Math.floor(this._snapCm()); // the snapped points are whole cm, so one step can be a cm short
+    if (Math.abs(p.x - d.anchor.x) < snap || Math.abs(p.y - d.anchor.y) < snap) return; // a click is not a rectangle
+    // the name and delay are read now, not at the press: a field edited just before the drag commits after the press
+    const edit = this._startSoftEdit();
+    const current = edit.get(d.id) || { name: "", off_delay: null };
+    edit.set(d.id, {
+      name: current.name,
+      off_delay: current.off_delay,
+      x0: Math.min(p.x, d.anchor.x),
+      y0: Math.min(p.y, d.anchor.y),
+      x1: Math.max(p.x, d.anchor.x),
+      y1: Math.max(p.y, d.anchor.y),
+    });
+  }
+
+  _softTools(tools, panel) {
+    const soft = this._soft();
+    const active = this._softActive;
+    const ids = [...soft.keys()].sort((a, b) => a - b);
+    const nextId = [...Array(MAX_SOFT_ZONES).keys()].map((i) => i + 1).find((i) => !soft.has(i));
+    const adding = !soft.has(active);
+    const chip = (id, exists) => {
+      const c = document.createElement("span");
+      c.className = "chip" + (active === id ? " active" : "") + (exists ? "" : " new");
+      c.innerHTML = `<span class="dot" style="background:${SOFT_COLOR}"></span><span>${this._esc(exists && soft.get(id).name ? soft.get(id).name : this._t("zone", { id }))}</span>`;
+      c.addEventListener("click", () => { this._softActive = id; this._render(); });
+      tools.appendChild(c);
+    };
+    for (const id of ids) chip(id, true);
+    if (adding) chip(active, false);
+    else if (nextId) {
+      const add = document.createElement("button");
+      add.className = "ghost";
+      add.textContent = this._t("add_zone");
+      add.disabled = this._saving;
+      add.addEventListener("click", () => { this._softActive = nextId; this._render(); });
+      tools.appendChild(add);
+    }
+    if (!adding) {
+      const z = soft.get(active);
+      panel.innerHTML = `<span class="name"><span class="dot" style="background:${SOFT_COLOR}"></span>${this._esc(z.name || this._t("zone", { id: active }))}</span>
+        <span class="meta">${this._fmtDist(z.x1 - z.x0)} × ${this._fmtDist(z.y1 - z.y0)}</span><span class="spacer"></span>`;
+      const input = document.createElement("input");
+      input.className = "name-input";
+      input.maxLength = 32;
+      input.placeholder = this._t("name.placeholder");
+      input.value = z.name;
+      // committed as you type and without rebuilding the controls: a rebuild on blur would replace the
+      // button that is being clicked, and a rebuild while typing would drop the focus
+      input.addEventListener("input", () => {
+        const edit = this._startSoftEdit();
+        if (edit.has(active)) edit.get(active).name = input.value.trim();
+        this._softTouched();
+      });
+      panel.appendChild(input);
+      const delay = document.createElement("input");
+      delay.className = "name-input";
+      delay.type = "number";
+      delay.min = "0";
+      delay.max = "3600";
+      delay.style.maxWidth = "9em";
+      delay.placeholder = this._t("soft.delay");
+      delay.title = this._t("soft.delay.help");
+      delay.value = z.off_delay ?? "";
+      delay.addEventListener("input", () => {
+        const edit = this._startSoftEdit();
+        const seconds = delay.value === "" ? null : Math.min(3600, Math.max(0, Number(delay.value)));
+        if (edit.has(active)) edit.get(active).off_delay = Number.isFinite(seconds) ? seconds : null;
+        this._softTouched();
+      });
+      panel.appendChild(delay);
+      const group = document.createElement("span");
+      group.className = "btns";
+      const del = document.createElement("button");
+      del.className = "secondary small danger";
+      del.textContent = this._t("delete");
+      del.disabled = this._saving;
+      del.addEventListener("click", () => {
+        this._startSoftEdit().delete(active);
+        this._softActive = [...this._softEdit.keys()].sort((a, b) => a - b)[0] || 1;
+        this._controlsKey = null;
+        this._render();
+      });
+      group.appendChild(del);
+      panel.appendChild(group);
+    } else {
+      panel.innerHTML = `<span class="name"><span class="dot" style="background:${SOFT_COLOR}"></span>${this._esc(this._t("new_zone", { id: active }))}</span>
+        <span class="meta">${this._t("soft.draw")}</span>`;
+    }
+    const hint = this._live ? this._t("soft.hint") : this._t("soft.live_off");
+    this._actionButtons(hint, !!this._softEdit, () => { this._softEdit = null; this._box = null; this._render(); }, () => this._saveSoft());
+  }
+
+  // the footer after a field edit, in place (see _softTools)
+  _softTouched() {
+    const root = this.shadowRoot;
+    const footer = root.querySelector(".footer");
+    footer.classList.add("dirty");
+    footer.querySelector(".hint").textContent = this._t("unsaved");
+    footer.querySelectorAll(".actions button").forEach((b) => { b.disabled = this._saving; });
+    const sync = root.querySelector(".sync");
+    sync.textContent = this._t("sync.unsaved");
+    sync.className = "sync dirty";
+  }
+
+  async _saveSoft() {
+    const zones = [...this._soft()].map(([id, z]) => ({ id, name: z.name || "", x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, ...(z.off_delay == null ? {} : { off_delay: z.off_delay }) }));
+    if (await this._runService("set_software_zones", { zones })) this._savedEdit("_softEdit");
   }
 
   _paintZone(index, down) {

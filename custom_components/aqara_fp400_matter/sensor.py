@@ -58,7 +58,7 @@ class ZonesSensor(FP400Entity, SensorEntity):
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_icon = "mdi:vector-square"
-    _unrecorded_attributes = frozenset({"zones", "zone_endpoints"})
+    _unrecorded_attributes = frozenset({"zones", "zone_endpoints", "software_zones"})
 
     def __init__(self, fp: FP400Node) -> None:
         super().__init__(fp, "zones")
@@ -71,6 +71,7 @@ class ZonesSensor(FP400Entity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
             "zones": [{**zone.as_dict(), "name": self.fp.zone_name(zone.zone_id)} for zone in self.fp.zones],
+            "software_zones": [zone.as_dict() for zone in self.fp.software_zones],
             "pending": self.fp.zones_pending,
             "error": self.fp.zones_error,
             "max_zones": self.fp.max_zones,

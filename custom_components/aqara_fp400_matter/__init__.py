@@ -27,12 +27,14 @@ from matter_server.common.models import EventType
 import voluptuous as vol
 
 from .const import (
+    CONF_SOFTWARE_ZONES,
     CONF_ZONE_NAMES,
     DOMAIN,
     GRID_COLS,
     GRID_ROWS,
     LEGACY_DOMAIN,
     LOGGER,
+    MAX_SOFTWARE_ZONES,
     PRODUCT_ID_FP400,
     REGIONS,
     REPO_URL,
@@ -40,14 +42,16 @@ from .const import (
     SERVICE_CLEAR_ZONES,
     SERVICE_REMOVE_TARGET,
     SERVICE_SET_REGION,
+    SERVICE_SET_SOFTWARE_ZONES,
     SERVICE_SET_ZONE_NAME,
     SERVICE_SET_ZONES,
     SERVICE_START_LEARNING,
     SERVICE_SUBSCRIBE_LOCATION,
+    SOFTWARE_ZONE_LIMIT_CM,
     VENDOR_ID,
     ZONE_NAME_MAX,
 )
-from .node import FP400Node, Zone
+from .node import FP400Node, SoftwareZone, Zone
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -113,6 +117,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FP400ConfigEntry) -> boo
             return
         fp = FP400Node(hass=hass, node=node, matter_client=client)
         _attach_zone_names(hass, entry, fp)
+        _attach_software_zones(hass, entry, fp)
         await fp.async_start()
         data.nodes[node.node_id] = fp
         LOGGER.info("Found %s (node %s)", fp.name, node.node_id)
@@ -166,6 +171,33 @@ def _attach_zone_names(hass: HomeAssistant, entry: FP400ConfigEntry, fp: FP400No
         hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_ZONE_NAMES: all_names})
 
     fp.save_zone_names = save
+
+
+@callback
+def _attach_software_zones(hass: HomeAssistant, entry: FP400ConfigEntry, fp: FP400Node) -> None:
+    """Load the software zones stored for this sensor and let the node save changes."""
+    key = _serial(fp.node)
+    stored = entry.data.get(CONF_SOFTWARE_ZONES, {}).get(key, [])
+    fp.software_zones = [
+        SoftwareZone(
+            int(z["id"]),
+            int(z["x0"]),
+            int(z["y0"]),
+            int(z["x1"]),
+            int(z["y1"]),
+            z.get("name", ""),
+            z.get("off_delay"),
+        )
+        for z in stored
+    ]
+
+    @callback
+    def save(zones: list[SoftwareZone]) -> None:
+        all_zones = {k: list(v) for k, v in entry.data.get(CONF_SOFTWARE_ZONES, {}).items()}
+        all_zones[key] = [zone.as_dict() for zone in zones]
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_SOFTWARE_ZONES: all_zones})
+
+    fp.save_software_zones = save
 
 
 async def _async_migrate_legacy(hass: HomeAssistant, entry: FP400ConfigEntry, owner: str) -> None:
@@ -390,6 +422,25 @@ SET_ZONE_NAME_SCHEMA = vol.Schema(
         vol.Optional("name", default=""): vol.All(cv.string, vol.Length(max=ZONE_NAME_MAX)),
     }
 )
+_CM = vol.All(vol.Coerce(int), vol.Range(min=-SOFTWARE_ZONE_LIMIT_CM, max=SOFTWARE_ZONE_LIMIT_CM))
+
+SOFTWARE_ZONE_SCHEMA = vol.Schema(
+    {
+        vol.Required("id"): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_SOFTWARE_ZONES)),
+        vol.Optional("name", default=""): vol.All(cv.string, vol.Length(max=ZONE_NAME_MAX)),
+        vol.Required("x0"): _CM,
+        vol.Required("y0"): _CM,
+        vol.Required("x1"): _CM,
+        vol.Required("y1"): _CM,
+        vol.Optional("off_delay", default=None): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=3600))),
+    }
+)
+SET_SOFTWARE_ZONES_SCHEMA = vol.Schema(
+    {
+        vol.Required("device_id"): cv.string,
+        vol.Required("zones"): vol.All([SOFTWARE_ZONE_SCHEMA], vol.Length(max=MAX_SOFTWARE_ZONES)),
+    }
+)
 SUBSCRIBE_SCHEMA = vol.Schema(
     {
         vol.Required("device_id"): cv.string,
@@ -459,6 +510,17 @@ def _async_register_services(hass: HomeAssistant, entry: FP400ConfigEntry) -> No
         fp = _node_for_device(hass, call.data["device_id"])
         await fp.async_remove_target(call.data["target_id"])
 
+    async def set_software_zones(call: ServiceCall) -> None:
+        fp = _node_for_device(hass, call.data["device_id"])
+        zones = [
+            SoftwareZone(z["id"], z["x0"], z["y0"], z["x1"], z["y1"], z["name"].strip(), z["off_delay"])
+            for z in call.data["zones"]
+        ]
+        try:
+            fp.set_software_zones(zones)
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+
     async def set_zone_name(call: ServiceCall) -> None:
         fp = _node_for_device(hass, call.data["device_id"])
         fp.set_zone_name(call.data["zone_id"], call.data["name"].strip())
@@ -473,3 +535,6 @@ def _async_register_services(hass: HomeAssistant, entry: FP400ConfigEntry) -> No
     hass.services.async_register(DOMAIN, SERVICE_START_LEARNING, start_learning, schema=DEVICE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_REMOVE_TARGET, remove_target, schema=REMOVE_TARGET_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_ZONE_NAME, set_zone_name, schema=SET_ZONE_NAME_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_SOFTWARE_ZONES, set_software_zones, schema=SET_SOFTWARE_ZONES_SCHEMA
+    )

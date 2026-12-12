@@ -41,9 +41,11 @@ class FP400Entity(Entity):
 class FP400ZoneEntity(FP400Entity):
     """Entity for one configured zone (created and removed with the zones)."""
 
+    _kind = "zone"  # "software_zone" for the rectangles kept by Home Assistant
+
     def __init__(self, fp: FP400Node, zone_id: int, key: str) -> None:
-        super().__init__(fp, f"zone_{zone_id}_{key}")
-        self._attr_translation_key = f"zone_{key}"
+        super().__init__(fp, f"{self._kind}_{zone_id}_{key}")
+        self._attr_translation_key = f"{self._kind}_{key}"
         self._attr_translation_placeholders = {"id": str(zone_id)}
         self.zone_id = zone_id
 
@@ -56,13 +58,14 @@ def follow_zones(
     async_add_entities: AddEntitiesCallback,
     platform: str,
     factory: Callable[[FP400Node, int], FP400ZoneEntity],
+    zone_ids: Callable[[FP400Node], set[int]] = lambda fp: {zone.zone_id for zone in fp.zones},
 ) -> None:
-    """Keep one entity per configured zone: added and removed with the zones."""
+    """Keep one entity per configured zone (or software zone, see zone_ids): added and removed with them."""
     present: dict[int, FP400ZoneEntity] = {}
 
     @callback
     def sync() -> None:
-        wanted = {zone.zone_id for zone in fp.zones}
+        wanted = zone_ids(fp)
         if new := sorted(wanted - present.keys()):
             entities = [factory(fp, zone_id) for zone_id in new]
             present.update({e.zone_id: e for e in entities})

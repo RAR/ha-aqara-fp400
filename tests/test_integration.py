@@ -7,6 +7,7 @@ from datetime import timedelta
 from unittest.mock import MagicMock
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -945,3 +946,133 @@ def test_cell_from_position_ceiling() -> None:
     assert cell_from_position(-30, -210, ceiling=True) == (5, 8)
     assert cell_from_position(0, -900, ceiling=True) == (2, 8)
     assert cell_from_position(0, 900, ceiling=True) == (17, 8)
+
+
+SOFT1_OCCUPANCY = "binary_sensor.aqara_spatial_multi_sensor_fp400_radar_software_zone_1_occupancy"
+
+
+async def test_software_zones(hass: HomeAssistant, matter_client: MagicMock, fp400) -> None:
+    """Software zones are rectangles in cm kept by Home Assistant; they follow the tracked positions."""
+    switch = "switch.aqara_spatial_multi_sensor_fp400_radar_live_tracking"
+    device_id = _radar_device(hass)
+    await hass.services.async_call(
+        "aqara_fp400_matter",
+        "set_software_zones",
+        # corners given in the "wrong" order: the rectangle is normalised
+        {"device_id": device_id, "zones": [{"id": 1, "name": " Desk ", "x0": 60, "y0": 220, "x1": -60, "y1": 100}]},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries("aqara_fp400_matter")[0]
+    serial = str(fp400.node_data.attributes["0/40/15"])
+    rect = {"id": 1, "name": "Desk", "x0": -60, "y0": 100, "x1": 60, "y1": 220}
+    assert entry.data["software_zones"] == {serial: [{**rect, "off_delay": None}]}
+    zones = hass.states.get("sensor.aqara_spatial_multi_sensor_fp400_radar_zones")
+    assert zones.attributes["software_zones"] == [{**rect, "off_delay": None}]
+    state = hass.states.get(SOFT1_OCCUPANCY)
+    assert state.state == "off"
+    assert state.attributes["zone_name"] == "Desk"
+
+    # needs the position stream: a position inside the rectangle does nothing while live tracking is off
+    await hass.services.async_call("number", "set_value", {"entity_id": OFF_DELAY, "value": 0}, blocking=True)
+    inside = {"targetId": 1, "x": 60, "y": 160, "dynPnts": 0, "mmsPnts": 10, "trackingState": 0}  # on the edge
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _location_event(fp400.node_id, [inside]), node_id=fp400.node_id
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "off"
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _location_event(fp400.node_id, [inside]), node_id=fp400.node_id
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "on"
+
+    outside = {"targetId": 1, "x": 70, "y": 160, "dynPnts": 5}
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _location_event(fp400.node_id, [outside], 2), node_id=fp400.node_id
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "off"
+
+    # a fan in the rectangle does not count
+    fan = {"targetId": 2, "x": 0, "y": 160, "dynPnts": 0, "targetType": 2}
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _location_event(fp400.node_id, [fan], 3), node_id=fp400.node_id
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "off"
+
+    # a zone with its own off delay outlasts the shared one (0 s here), and the delay is stored
+    await hass.services.async_call(
+        "aqara_fp400_matter",
+        "set_software_zones",
+        {"device_id": device_id, "zones": [{**rect, "off_delay": 60}]},
+        blocking=True,
+    )
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _location_event(fp400.node_id, [inside], 4), node_id=fp400.node_id
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "on"
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _location_event(fp400.node_id, [outside], 5), node_id=fp400.node_id
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "on"
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "off"
+    assert entry.data["software_zones"][serial][0]["off_delay"] == 60
+
+    # a wait armed with the old delay does not outlive a change of the delay (or of the rectangle)
+    await hass.services.async_call(
+        "aqara_fp400_matter",
+        "set_software_zones",
+        {"device_id": device_id, "zones": [{**rect, "off_delay": 3600}]},
+        blocking=True,
+    )
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _location_event(fp400.node_id, [inside], 6), node_id=fp400.node_id
+    )
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _location_event(fp400.node_id, [outside], 7), node_id=fp400.node_id
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "on"
+    # the attribute can be sent back as it is (off_delay None means the shared delay)
+    attr = hass.states.get("sensor.aqara_spatial_multi_sensor_fp400_radar_zones").attributes["software_zones"]
+    await hass.services.async_call(
+        "aqara_fp400_matter",
+        "set_software_zones",
+        {"device_id": device_id, "zones": [{**attr[0], "off_delay": None}]},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "off"  # shared delay is 0 s
+
+    # duplicate ids and rectangles without an area are refused
+    for zones in (
+        [{**rect}, {**rect}],
+        [{"id": 2, "x0": 0, "y0": 0, "x1": 0, "y1": 50}],
+    ):
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(
+                "aqara_fp400_matter", "set_software_zones", {"device_id": device_id, "zones": zones}, blocking=True
+            )
+
+    # invalid input is refused; removing the zones removes the sensor
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            "aqara_fp400_matter",
+            "set_software_zones",
+            {"device_id": device_id, "zones": [{"id": 1, "x0": 0, "y0": 0, "x1": 99999, "y1": 5}]},
+            blocking=True,
+        )
+    await hass.services.async_call(
+        "aqara_fp400_matter", "set_software_zones", {"device_id": device_id, "zones": []}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY) is None
+    assert entry.data["software_zones"] == {serial: []}

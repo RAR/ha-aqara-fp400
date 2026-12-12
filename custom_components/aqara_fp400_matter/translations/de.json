@@ -150,6 +150,9 @@
     "binary_sensor": {
       "zone_occupancy": {
         "name": "Zone {id} Belegung"
+      },
+      "software_zone_occupancy": {
+        "name": "Software-Zone {id} Anwesenheit"
       }
     }
   },
@@ -263,6 +266,20 @@
         "name": {
           "name": "Name",
           "description": "Der Name. Leer lassen, um ihn zu entfernen."
+        }
+      }
+    },
+    "set_software_zones": {
+      "name": "Software-Zonen festlegen",
+      "description": "Ersetzt die Software-Zonen: Rechtecke in cm im eigenen x/y-System des Sensors, die Home Assistant mit den verfolgten Positionen abgleicht. Jede Zone bekommt einen Anwesenheitssensor. Sie brauchen Live-Tracking und werden von Home Assistant gespeichert, nicht im Gerät. Die Zonenkarte zeichnet sie auf der Ebene Software.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Der FP400."
+        },
+        "zones": {
+          "name": "Zonen",
+          "description": "Die vollständige Liste. Jeder Eintrag hat id (1-16), x0, y0, x1, y1 in cm und einen optionalen Namen und eine optionale off_delay in Sekunden (Standard: die gemeinsame Ausschaltverzögerung der Zonen); eine leere Liste entfernt alle."
         }
       }
     }

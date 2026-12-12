@@ -79,6 +79,7 @@ any automations. Cards configured as `custom:aqara-fp400-zone-card` keep working
 | `sensor.<name>_radar_last_motion` | last motion event: enter / left / left_in / right_out / right_in / left_out / access / away (or `unrecognized` for a code this integration does not know yet; the code is logged); attributes `zone`, `zone_name`, `at` |
 | `sensor.<name>_radar_zone_N_last_motion` | the same per zone — one sensor per configured zone, created and removed with the zones |
 | `binary_sensor.<name>_radar_zone_N_occupancy` | someone is in zone N — one per configured zone, created and removed with the zones. Unlike the device's own zone occupancy (motion-triggered, drops while a person sits still) it follows the tracked people while live tracking is on (the device's zone id, or the position against the zone's cells), and the zone's enter and leave events otherwise (access/away only say someone approaches or moves away from the sensor, so they leave it as it is); always off while the room is empty. Attributes `zone`, `zone_name`, `source` (tracking / events) |
+| `binary_sensor.<name>_radar_software_zone_N_occupancy` | someone is inside software zone N (see below) — one per software zone, created and removed with them. Needs live tracking; attributes `zone`, `zone_name`, `rectangle` |
 | `sensor.<name>_radar_activity_state` / `_human_count` | activity (unknown/active/still) and the device's own people count — its estimate from the radar, reported whether or not live tracking is on; *tracked people* above is the number of targets in the position stream, so the two can differ |
 | `sensor.<name>_radar_install_status` / `_install_angle` | orientation from the tilt sensor (diagnostic) |
 | `select.<name>_radar_install_mode` / `_side_install_position` / `_coordinate_reverse` / `_detection_direction` / `_proximity_distance_level` | install and detection settings |
@@ -132,6 +133,16 @@ error in the `error` attribute and in the card's status chip on every layer.
 kept by Home Assistant (per sensor serial, so they survive re-pairing) and show up in the `zones` attribute, the per-zone
 motion sensors and the card; an empty name clears it.
 
+`aqara_fp400_matter.set_software_zones` (`device_id`, `zones`) replaces the **software zones**: rectangles that Home Assistant
+matches against the tracked positions, so they are not limited to the device's 50 cm cells or its eight zones. Each item has
+`id` (1–16), `x0`, `y0`, `x1`, `y1` in cm, an optional `name` and an optional `off_delay` in seconds (a desk
+or sofa zone can wait longer than the rest; without it the shared zone off delay applies), in the sensor's own frame (the `x` and `y` of the target
+attributes: `y` runs away from the sensor, and on a ceiling it is signed). Each one gets a
+`binary_sensor.<name>_radar_software_zone_N_occupancy` that is on while a tracked person is inside the rectangle (edges
+included), with the same off delay as the other zone sensors. They need live tracking on — with it off they stay empty — and
+they see what the radar tracks, so a person sitting very still can drop out like they do for the device's zones. An empty list
+removes them. They are kept by Home Assistant (per sensor serial), not on the device. The card's *Software* layer draws them.
+
 `aqara_fp400_matter.clear_region` takes `device_id` and `region`. Clearing the `monitoring` region means the full grid (the
 device would detect nobody if the range were empty). The zone card can paint zones and all three regions —
 switch layers with the buttons above the grid.
@@ -156,6 +167,9 @@ sensor_at: top             # optional; top (like the Aqara app) or bottom
 # crop: true               # optional; draw only the monitored area and the zones, not the whole grid
 units: auto                # optional; auto (follow Home Assistant's unit system), metric or imperial
 ```
+
+The *Software* layer draws the software zones: pick or add a zone, then drag on the grid to draw its rectangle (10 cm snap,
+half a foot on a US customary setup), and press Save. A zone lights up while someone is inside it.
 
 With `crop: true` the card shows just the box around the monitoring range, the other regions and the zones, which helps in a
 small room where most of the grid is outside the monitored area. The sensor's edge always stays in view. Painting the
