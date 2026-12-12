@@ -479,8 +479,8 @@ class FP400Node:
         """Recompute every zone's occupancy; True when a reported state changed.
 
         Occupied while a tracked person is in the zone (live tracking on; the targets are dropped when
-        the device reports the room empty) or, with live tracking off, after the zone's own enter/access
-        event while the device reports the room occupied. Going empty is delayed by zone_off_delay_s;
+        the device reports the room empty) or, with live tracking off, after the zone's own enter event
+        while the device reports the room occupied. Going empty is delayed by zone_off_delay_s;
         presence in the meantime cancels it.
         """
         changed = False
