@@ -46,6 +46,7 @@ from .const import (
     LEARNING_DEFAULT_S,
     LEARNING_MARGIN_S,
     LOCATION_RENEW_S,
+    LOCATION_STOP_S,
     LOCATION_SUBSCRIPTION_S,
     LOGGER,
     MAX_ZONES,
@@ -944,13 +945,17 @@ class FP400Node:
         await self._command(CLUSTER_LOCATION, "SubscribeLocationData", {"timeout": timeout})
 
     async def async_set_live_tracking(self, enabled: bool) -> None:
-        """Keep the location stream alive while enabled."""
+        """Keep the location stream alive while enabled; end it when disabled."""
         self.live_tracking = enabled
         if self._renew_task:
             self._renew_task.cancel()
             self._renew_task = None
         if not enabled:
             self._clear_targets()  # nothing updates them any more
+            try:
+                await self._command(CLUSTER_LOCATION, "SubscribeLocationData", {"timeout": LOCATION_STOP_S})
+            except HomeAssistantError as err:
+                LOGGER.debug("%s: ending the location stream failed: %s", self.name, err)
         if enabled:
             self._renew_task = self.hass.async_create_background_task(
                 self._renew_loop(), f"{self.name} location stream"
