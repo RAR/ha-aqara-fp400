@@ -48,6 +48,8 @@ from .const import (
     SERVICE_START_LEARNING,
     SERVICE_SUBSCRIBE_LOCATION,
     SOFTWARE_ZONE_LIMIT_CM,
+    SOFTWARE_ZONE_TARGETS,
+    SOFTWARE_ZONE_TARGETS_PEOPLE,
     VENDOR_ID,
     ZONE_NAME_MAX,
 )
@@ -187,6 +189,7 @@ def _attach_software_zones(hass: HomeAssistant, entry: FP400ConfigEntry, fp: FP4
             int(z["y1"]),
             z.get("name", ""),
             z.get("off_delay"),
+            z.get("targets", SOFTWARE_ZONE_TARGETS_PEOPLE),
         )
         for z in stored
     ]
@@ -433,6 +436,7 @@ SOFTWARE_ZONE_SCHEMA = vol.Schema(
         vol.Required("x1"): _CM,
         vol.Required("y1"): _CM,
         vol.Optional("off_delay", default=None): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=3600))),
+        vol.Optional("targets", default=SOFTWARE_ZONE_TARGETS_PEOPLE): vol.In(SOFTWARE_ZONE_TARGETS),
     }
 )
 SET_SOFTWARE_ZONES_SCHEMA = vol.Schema(
@@ -513,7 +517,7 @@ def _async_register_services(hass: HomeAssistant, entry: FP400ConfigEntry) -> No
     async def set_software_zones(call: ServiceCall) -> None:
         fp = _node_for_device(hass, call.data["device_id"])
         zones = [
-            SoftwareZone(z["id"], z["x0"], z["y0"], z["x1"], z["y1"], z["name"].strip(), z["off_delay"])
+            SoftwareZone(z["id"], z["x0"], z["y0"], z["x1"], z["y1"], z["name"].strip(), z["off_delay"], z["targets"])
             for z in call.data["zones"]
         ]
         try:

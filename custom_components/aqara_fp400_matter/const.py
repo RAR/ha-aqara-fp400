@@ -189,11 +189,18 @@ SERVICE_SET_ZONE_NAME = "set_zone_name"
 SERVICE_SET_SOFTWARE_ZONES = "set_software_zones"
 
 CONF_ZONE_NAMES = "zone_names"  # entry data: {serial: {zone id: name}}
-CONF_SOFTWARE_ZONES = "software_zones"  # entry data: {serial: [{"id", "name", "x0", "y0", "x1", "y1"}]}
+CONF_SOFTWARE_ZONES = "software_zones"  # entry data: {serial: [{"id", "name", "x0", "y0", "x1", "y1", ...}]}
 # Software zones: rectangles in cm that the integration matches tracked positions against. They are not
 # stored on the device, so they are not limited to its 50 cm cells or its zone count.
 MAX_SOFTWARE_ZONES = 16
 SOFTWARE_ZONE_LIMIT_CM = 2000  # coordinates outside +/- this are certainly a typo
+# Which tracked targets a software zone counts: "people" (classified person or child, the default) or "all"
+# (any target, whatever the device classified it as). The device can report a person as unknown for the first
+# seconds of a walk-in, or as a pet while they sit still behind a partition; "all" keeps those, at the cost of
+# counting a fan or a curtain that moves inside the rectangle.
+SOFTWARE_ZONE_TARGETS_PEOPLE = "people"
+SOFTWARE_ZONE_TARGETS_ALL = "all"
+SOFTWARE_ZONE_TARGETS = [SOFTWARE_ZONE_TARGETS_PEOPLE, SOFTWARE_ZONE_TARGETS_ALL]
 LEARNING_DEFAULT_S = 30
 LEARNING_MARGIN_S = 5  # read the zones back this long after the device should be done
 ZONE_NAME_MAX = 32

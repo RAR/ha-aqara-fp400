@@ -279,7 +279,7 @@
         },
         "zones": {
           "name": "Zones",
-          "description": "De volledige lijst. Elk item heeft id (1-16), x0, y0, x1, y1 in cm en een optionele naam en een optionele off_delay in seconden (standaard: de gedeelde uitschakelvertraging van zones); een lege lijst verwijdert ze allemaal."
+          "description": "De volledige lijst. Elk item heeft id (1-16), x0, y0, x1, y1 in cm een optionele naam, een optionele off_delay in seconden (standaard: de gedeelde uitschakelvertraging van zones) en een optionele targets, people (standaard: persoon of kind) of all (elk gevolgd doel); een lege lijst verwijdert ze allemaal."
         }
       }
     }

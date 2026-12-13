@@ -966,9 +966,9 @@ async def test_software_zones(hass: HomeAssistant, matter_client: MagicMock, fp4
     entry = hass.config_entries.async_entries("aqara_fp400_matter")[0]
     serial = str(fp400.node_data.attributes["0/40/15"])
     rect = {"id": 1, "name": "Desk", "x0": -60, "y0": 100, "x1": 60, "y1": 220}
-    assert entry.data["software_zones"] == {serial: [{**rect, "off_delay": None}]}
+    assert entry.data["software_zones"] == {serial: [{**rect, "off_delay": None, "targets": "people"}]}
     zones = hass.states.get("sensor.aqara_spatial_multi_sensor_fp400_radar_zones")
-    assert zones.attributes["software_zones"] == [{**rect, "off_delay": None}]
+    assert zones.attributes["software_zones"] == [{**rect, "off_delay": None, "targets": "people"}]
     state = hass.states.get(SOFT1_OCCUPANCY)
     assert state.state == "off"
     assert state.attributes["zone_name"] == "Desk"
@@ -1052,6 +1052,39 @@ async def test_software_zones(hass: HomeAssistant, matter_client: MagicMock, fp4
     await hass.async_block_till_done()
     assert hass.states.get(SOFT1_OCCUPANCY).state == "off"  # shared delay is 0 s
 
+    # targets "all" also counts what the device did not classify as a person: a target still reported as unknown
+    # (ignored by the default "people") turns the zone on as soon as the zone is switched to "all", and so does a fan
+    unknown = {"targetId": 3, "x": 0, "y": 160, "dynPnts": 0, "targetType": 254}
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _location_event(fp400.node_id, [unknown], 8), node_id=fp400.node_id
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "off"
+    await hass.services.async_call(
+        "aqara_fp400_matter",
+        "set_software_zones",
+        {"device_id": device_id, "zones": [{**rect, "targets": "all"}]},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "on"
+    assert entry.data["software_zones"][serial][0]["targets"] == "all"
+    assert hass.states.get(SOFT1_OCCUPANCY).attributes["rectangle"]["targets"] == "all"
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _location_event(fp400.node_id, [fan], 9), node_id=fp400.node_id
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "on"
+    # back to people: the fan no longer counts
+    await hass.services.async_call(
+        "aqara_fp400_matter",
+        "set_software_zones",
+        {"device_id": device_id, "zones": [{**rect, "targets": "people"}]},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "off"
+
     # duplicate ids and rectangles without an area are refused
     for zones in (
         [{**rect}, {**rect}],
@@ -1068,6 +1101,13 @@ async def test_software_zones(hass: HomeAssistant, matter_client: MagicMock, fp4
             "aqara_fp400_matter",
             "set_software_zones",
             {"device_id": device_id, "zones": [{"id": 1, "x0": 0, "y0": 0, "x1": 99999, "y1": 5}]},
+            blocking=True,
+        )
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            "aqara_fp400_matter",
+            "set_software_zones",
+            {"device_id": device_id, "zones": [{**rect, "targets": "pets"}]},
             blocking=True,
         )
     await hass.services.async_call(

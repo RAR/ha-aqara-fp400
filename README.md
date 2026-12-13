@@ -135,12 +135,18 @@ motion sensors and the card; an empty name clears it.
 
 `aqara_fp400_matter.set_software_zones` (`device_id`, `zones`) replaces the **software zones**: rectangles that Home Assistant
 matches against the tracked positions, so they are not limited to the device's 50 cm cells or its eight zones. Each item has
-`id` (1–16), `x0`, `y0`, `x1`, `y1` in cm, an optional `name` and an optional `off_delay` in seconds (a desk
-or sofa zone can wait longer than the rest; without it the shared zone off delay applies), in the sensor's own frame (the `x` and `y` of the target
+`id` (1–16), `x0`, `y0`, `x1`, `y1` in cm, an optional `name`, an optional `off_delay` in seconds (a desk
+or sofa zone can wait longer than the rest; without it the shared zone off delay applies) and an optional `targets`
+(`people`, the default, counts targets classified as a person or child; `all` counts every tracked target, see below),
+in the sensor's own frame (the `x` and `y` of the target
 attributes: `y` runs away from the sensor, and on a ceiling it is signed). Each one gets a
 `binary_sensor.<name>_radar_software_zone_N_occupancy` that is on while a tracked person is inside the rectangle (edges
 included), with the same off delay as the other zone sensors. They need live tracking on — with it off they stay empty — and
-they see what the radar tracks, so a person sitting very still can drop out like they do for the device's zones. An empty list
+they see what the radar tracks, so a person sitting very still can drop out like they do for the device's zones. With
+`targets: all` a zone also counts targets the device has not classified as a person: it can report someone as `unknown`
+for the first seconds after they walk in, or as a `pet` while they sit still behind a partition, and a `people` zone
+misses them then. The price is that a fan or a curtain moving inside the rectangle counts too, so keep such a zone clear
+of them (the card's *Count all targets* button sets it). An empty list
 removes them. They are kept by Home Assistant (per sensor serial), not on the device. The card's *Software* layer draws them.
 
 `aqara_fp400_matter.clear_region` takes `device_id` and `region`. Clearing the `monitoring` region means the full grid (the
