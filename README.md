@@ -146,7 +146,7 @@ they see what the radar tracks, so a person sitting very still can drop out like
 `targets: all` a zone also counts targets the device has not classified as a person: it can report someone as `unknown`
 for the first seconds after they walk in, or as a `pet` while they sit still behind a partition, and a `people` zone
 misses them then. The price is that a fan or a curtain moving inside the rectangle counts too, so keep such a zone clear
-of them (the card's *Count all targets* button sets it). An empty list
+of them (the card's *Counts: …* button switches it). An empty list
 removes them. They are kept by Home Assistant (per sensor serial), not on the device. The card's *Software* layer draws them.
 
 `aqara_fp400_matter.clear_region` takes `device_id` and `region`. Clearing the `monitoring` region means the full grid (the

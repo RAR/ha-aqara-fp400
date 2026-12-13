@@ -87,7 +87,7 @@ const STRINGS = {
     "soft.hint": "Drag on the grid to draw the selected rectangle. Each one becomes an occupancy sensor.",
     "soft.live_off": "Live tracking is off, so these zones stay empty until it is switched on.",
     "soft.draw": "drag on the grid to draw it", "soft.delay": "Off delay (s)", "soft.delay.help": "Seconds the zone stays on after the last sign of someone; empty uses the shared zone off delay",
-    "soft.targets_all": "Count all targets", "soft.targets_people": "Count people only",
+    "soft.targets_all": "Counts: all targets", "soft.targets_people": "Counts: people only",
     "soft.targets.help": "Which tracked targets turn the zone on: people only (person or child), or all of them, including targets the sensor still reports as unknown or has taken for a pet, a fan or a curtain",
   },
   nl: {
@@ -133,7 +133,7 @@ const STRINGS = {
     "soft.hint": "Sleep op het raster om de geselecteerde rechthoek te tekenen. Elke rechthoek wordt een aanwezigheidssensor.",
     "soft.live_off": "Live volgen staat uit, dus deze zones blijven leeg tot het wordt ingeschakeld.",
     "soft.draw": "sleep op het raster om hem te tekenen", "soft.delay": "Uitschakelvertraging (s)", "soft.delay.help": "Seconden dat de zone aan blijft na het laatste teken van iemand; leeg gebruikt de gedeelde vertraging van zones",
-    "soft.targets_all": "Alle doelen tellen", "soft.targets_people": "Alleen personen tellen",
+    "soft.targets_all": "Telt: alle doelen", "soft.targets_people": "Telt: alleen personen",
     "soft.targets.help": "Welke gevolgde doelen de zone aanzetten: alleen personen (persoon of kind), of alle, ook doelen die de sensor nog als onbekend meldt of voor een huisdier, ventilator of gordijn aanziet",
   },
   de: {
@@ -179,7 +179,7 @@ const STRINGS = {
     "soft.hint": "Auf dem Raster ziehen, um das gewählte Rechteck zu zeichnen. Jedes Rechteck wird ein Anwesenheitssensor.",
     "soft.live_off": "Live-Tracking ist aus, daher bleiben diese Zonen leer, bis es eingeschaltet wird.",
     "soft.draw": "auf dem Raster ziehen, um sie zu zeichnen", "soft.delay": "Ausschaltverzögerung (s)", "soft.delay.help": "Sekunden, die die Zone nach dem letzten Anzeichen einer Person an bleibt; leer verwendet die gemeinsame Verzögerung der Zonen",
-    "soft.targets_all": "Alle Ziele zählen", "soft.targets_people": "Nur Personen zählen",
+    "soft.targets_all": "Zählt: alle Ziele", "soft.targets_people": "Zählt: nur Personen",
     "soft.targets.help": "Welche verfolgten Ziele die Zone einschalten: nur Personen (Person oder Kind) oder alle, auch Ziele, die der Sensor noch als unbekannt meldet oder für ein Haustier, einen Ventilator oder einen Vorhang hält",
   },
 };
@@ -1220,12 +1220,12 @@ class AqaraFp400ZoneCard extends HTMLElement {
       panel.appendChild(delay);
       const group = document.createElement("span");
       group.className = "btns";
-      // like the delay: changed in place, without rebuilding the controls
+      // shows what the zone counts now; a click switches it (the label is updated here, the next render rebuilds it the same)
       const targets = document.createElement("button");
       targets.className = "secondary small";
       targets.title = this._t("soft.targets.help");
       targets.disabled = this._saving;
-      const label = (mode) => this._t(mode === "all" ? "soft.targets_people" : "soft.targets_all");
+      const label = (mode) => this._t(mode === "all" ? "soft.targets_all" : "soft.targets_people");
       targets.textContent = label(z.targets);
       targets.addEventListener("click", () => {
         const edit = this._startSoftEdit();
