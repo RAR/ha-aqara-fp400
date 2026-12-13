@@ -58,6 +58,7 @@ from .const import (
     SENSOR_ENDPOINT,
     SOFTWARE_ZONE_TARGETS_ALL,
     SOFTWARE_ZONE_TARGETS_PEOPLE,
+    TARGET_HOLD_DEFAULT_S,
     TARGET_POSTURES,
     TARGET_TYPES,
     TARGETS_EXPIRE_S,
@@ -302,6 +303,7 @@ class FP400Node:
     zone_occupied: dict[int, bool] = field(default_factory=dict)
     zone_event_presence: dict[int, bool] = field(default_factory=dict)
     zone_off_delay_s: float = ZONE_OFF_DELAY_DEFAULT_S
+    target_hold_s: float = TARGET_HOLD_DEFAULT_S
     _zone_off_unsubs: dict[int, Callable[[], None]] = field(default_factory=dict)
     zones_pending: bool = False
     zones_error: str | None = None
@@ -653,16 +655,30 @@ class FP400Node:
         occupied = self._attr(SENSOR_ENDPOINT, CLUSTER_OCCUPANCY_SENSING, 0)
         return occupied is None or bool(occupied)
 
+    @property
+    def _targets_stale(self) -> bool:
+        """True while the device says nobody is there, so nothing vouches for the positions."""
+        if not self._room_occupied:
+            return True
+        # With a hold, a people count of 0 no longer drops the positions at once; it starts the hold.
+        return self.target_hold_s > 0 and self.human_count == 0
+
+    @property
+    def _targets_expire_s(self) -> float:
+        return self.target_hold_s if self.target_hold_s > 0 else TARGETS_EXPIRE_S
+
     @callback
     def _schedule_target_expiry(self) -> None:
-        """While the room reports empty, expire positions the stream stops refreshing.
+        """While the device reports nobody, expire positions the stream stops refreshing.
 
         The occupancy clear runs when the room empties, but a LocationInfo frame can still
         arrive right after it (seen ~0.1 s later); without this, that target stays forever.
+        With a target hold set, this is also what ends the hold: it runs from the moment the
+        device reports nobody, and every frame after that restarts it.
         """
         self._cancel_target_expiry()
-        if self.targets and not self._room_occupied:
-            self._expire_targets_unsub = async_call_later(self.hass, TARGETS_EXPIRE_S, self._expire_targets)
+        if self.targets and self._targets_stale:
+            self._expire_targets_unsub = async_call_later(self.hass, self._targets_expire_s, self._expire_targets)
 
     @callback
     def _cancel_target_expiry(self) -> None:
@@ -673,12 +689,24 @@ class FP400Node:
     @callback
     def _expire_targets(self, _now: datetime) -> None:
         self._expire_targets_unsub = None
-        if not self._room_occupied:
+        if self._targets_stale:
             LOGGER.debug(
-                "%s: no position update for %ss in an empty room; dropping targets", self.name, TARGETS_EXPIRE_S
+                "%s: no position update for %ss while the device reports nobody; dropping targets",
+                self.name,
+                self._targets_expire_s,
             )
             self._clear_targets()
             self._notify()
+
+    @callback
+    def set_target_hold(self, seconds: float) -> None:
+        """Change how long the last positions are kept after the device reports nobody (0 = not at all)."""
+        self.target_hold_s = max(0.0, seconds)
+        if self.target_hold_s <= 0 and self.human_count == 0:
+            self._clear_targets()  # what the people count of 0 would have done without a hold
+        else:
+            self._schedule_target_expiry()
+        self._notify()
 
     # ---- incoming data ---------------------------------------------------
 
@@ -912,11 +940,16 @@ class FP400Node:
             cluster == CLUSTER_OCCUPANCY_SENSING and not self._attr(SENSOR_ENDPOINT, cluster, 0)
         ):
             # The stream has no "room is empty" message: the last positions would stay forever.
-            self._clear_targets()
+            if self.target_hold_s > 0:
+                # The device also reports nobody for someone sitting still, and sends no positions
+                # while they do: keep the last ones for the hold time instead.
+                self._schedule_target_expiry()
+            else:
+                self._clear_targets()
             self._notify()
             return
-        if cluster == CLUSTER_OCCUPANCY_SENSING:
-            self._schedule_target_expiry()  # occupied again: the stream's positions are current
+        if cluster == CLUSTER_OCCUPANCY_SENSING or (cluster == CLUSTER_RADAR and attribute == ATTR_HUMAN_COUNT):
+            self._schedule_target_expiry()  # somebody again: the stream's positions are current
         if cluster == CLUSTER_CONFIG and attribute == ATTR_ZONES:
             if not self.zones_pending:  # a local write is being verified; don't show the old list
                 self._refresh_zones()

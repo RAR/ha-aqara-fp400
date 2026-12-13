@@ -122,6 +122,10 @@ LOCATION_STOP_S = 1
 # Once the room reports empty, drop positions the stream has not refreshed for this long.
 # A LocationInfo frame can land just after the occupancy clear, and nothing else removes it.
 TARGETS_EXPIRE_S = 30
+# Optional: keep the last positions this long after the device reports nobody (0 = drop them at once).
+# The device can lose a person who sits still and sends no positions while they do.
+TARGET_HOLD_DEFAULT_S = 0
+TARGET_HOLD_MAX_S = 3600
 ZONE_POLL_S = 120  # re-read zones; the device does not push attr 16 changes (e.g. zones set in the Aqara app)
 
 ACTIVITY_STATES = {0: "unknown", 1: "active", 2: "still"}

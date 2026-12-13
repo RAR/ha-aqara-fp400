@@ -145,6 +145,9 @@
       },
       "zone_off_delay": {
         "name": "Zone occupancy off delay"
+      },
+      "target_hold": {
+        "name": "Target hold"
       }
     },
     "binary_sensor": {

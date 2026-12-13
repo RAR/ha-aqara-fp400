@@ -382,6 +382,87 @@ async def test_late_frame_after_room_empties_expires(hass: HomeAssistant, matter
     assert hass.states.get(people).state == "1"
 
 
+async def test_target_hold_keeps_positions(hass: HomeAssistant, matter_client: MagicMock, fp400) -> None:
+    """With a target hold, the last positions outlive the device's "nobody" verdict for that long (#33)."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from tests.common import async_fire_time_changed
+
+    people = "sensor.aqara_spatial_multi_sensor_fp400_radar_tracked_people"
+    switch = "switch.aqara_spatial_multi_sensor_fp400_radar_live_tracking"
+    hold = "number.aqara_spatial_multi_sensor_fp400_radar_target_hold"
+    assert hass.states.get(hold).state == "0.0"
+    await hass.services.async_call(
+        "aqara_fp400_matter",
+        "set_software_zones",
+        {
+            "device_id": _radar_device(hass),
+            "zones": [{"id": 1, "x0": -60, "y0": 50, "x1": 60, "y1": 150, "off_delay": 0, "targets": "all"}],
+        },
+        blocking=True,
+    )
+    event = MatterNodeEvent(
+        node_id=fp400.node_id,
+        endpoint_id=1,
+        cluster_id=CLUSTER_LOCATION,
+        event_id=0,
+        event_number=1,
+        priority=1,
+        timestamp=0,
+        timestamp_type=0,
+        data={"targets": [{"targetId": 1, "x": 10, "y": 100, "cell": 0x0207, "activityState": 1}]},
+    )
+
+    async def frame() -> None:
+        await trigger_subscription_callback(hass, matter_client, EventType.NODE_EVENT, event, node_id=fp400.node_id)
+        await hass.async_block_till_done()
+
+    async def later(seconds: float) -> None:
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
+        await hass.async_block_till_done()
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    await hass.services.async_call("number", "set_value", {"entity_id": hold, "value": 300}, blocking=True)
+    await _push_attribute(hass, matter_client, fp400, "1/1030/0", 1)
+    await _push_attribute(hass, matter_client, fp400, f"1/{CLUSTER_RADAR}/2", 1)
+    await frame()
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "on"
+
+    # The device loses the seated person: people count 0, then occupancy clear. The positions stay.
+    await _push_attribute(hass, matter_client, fp400, f"1/{CLUSTER_RADAR}/2", 0)
+    await hass.async_block_till_done()
+    assert hass.states.get(people).state == "1"
+    await later(200)
+    await _push_attribute(hass, matter_client, fp400, "1/1030/0", 0)
+    await hass.async_block_till_done()
+    assert hass.states.get(people).state == "1"
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "on"
+
+    # The hold runs from the latest "nobody" report, and it ends.
+    await later(200)
+    assert hass.states.get(people).state == "1"
+    await later(301)
+    assert hass.states.get(people).state == "0"
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "off"
+
+    # A frame while the device still reports nobody is held again; the device seeing someone ends the hold timer.
+    await frame()
+    assert hass.states.get(people).state == "1"
+    await _push_attribute(hass, matter_client, fp400, "1/1030/0", 1)
+    await _push_attribute(hass, matter_client, fp400, f"1/{CLUSTER_RADAR}/2", 1)
+    await hass.async_block_till_done()
+    await later(1000)
+    assert hass.states.get(people).state == "1"
+
+    # Back to no hold: a people count of 0 drops the positions at once again.
+    await _push_attribute(hass, matter_client, fp400, f"1/{CLUSTER_RADAR}/2", 0)
+    await hass.async_block_till_done()
+    assert hass.states.get(people).state == "1"
+    await hass.services.async_call("number", "set_value", {"entity_id": hold, "value": 0}, blocking=True)
+    assert hass.states.get(people).state == "0"
+
+
 async def test_region_push_updates_sensor(hass: HomeAssistant, matter_client: MagicMock, fp400) -> None:
     """A region change pushed by the subscription shows up without waiting for the poll."""
     mask = bytearray(40)

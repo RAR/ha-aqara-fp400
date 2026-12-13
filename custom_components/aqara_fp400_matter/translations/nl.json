@@ -145,6 +145,9 @@
       },
       "zone_off_delay": {
         "name": "Uitschakelvertraging zonebezetting"
+      },
+      "target_hold": {
+        "name": "Doelen vasthouden"
       }
     },
     "binary_sensor": {
