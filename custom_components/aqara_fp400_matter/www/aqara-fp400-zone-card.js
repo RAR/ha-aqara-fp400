@@ -87,6 +87,8 @@ const STRINGS = {
     "soft.hint": "Drag on the grid to draw the selected rectangle. Each one becomes an occupancy sensor.",
     "soft.live_off": "Live tracking is off, so these zones stay empty until it is switched on.",
     "soft.draw": "drag on the grid to draw it", "soft.delay": "Off delay (s)", "soft.delay.help": "Seconds the zone stays on after the last sign of someone; empty uses the shared zone off delay",
+    "soft.targets_all": "Counts: all targets", "soft.targets_people": "Counts: people only",
+    "soft.targets.help": "Which tracked targets turn the zone on: people only (person or child), or all of them, including targets the sensor still reports as unknown or has taken for a pet, a fan or a curtain",
   },
   nl: {
     "target.person": "Persoon", "target.not_person": "Geen persoon", "target.fan": "Ventilator", "target.pet": "Huisdier",
@@ -131,6 +133,8 @@ const STRINGS = {
     "soft.hint": "Sleep op het raster om de geselecteerde rechthoek te tekenen. Elke rechthoek wordt een aanwezigheidssensor.",
     "soft.live_off": "Live volgen staat uit, dus deze zones blijven leeg tot het wordt ingeschakeld.",
     "soft.draw": "sleep op het raster om hem te tekenen", "soft.delay": "Uitschakelvertraging (s)", "soft.delay.help": "Seconden dat de zone aan blijft na het laatste teken van iemand; leeg gebruikt de gedeelde vertraging van zones",
+    "soft.targets_all": "Telt: alle doelen", "soft.targets_people": "Telt: alleen personen",
+    "soft.targets.help": "Welke gevolgde doelen de zone aanzetten: alleen personen (persoon of kind), of alle, ook doelen die de sensor nog als onbekend meldt of voor een huisdier, ventilator of gordijn aanziet",
   },
   de: {
     "target.person": "Person", "target.not_person": "Keine Person", "target.fan": "Ventilator", "target.pet": "Haustier",
@@ -175,6 +179,8 @@ const STRINGS = {
     "soft.hint": "Auf dem Raster ziehen, um das gewählte Rechteck zu zeichnen. Jedes Rechteck wird ein Anwesenheitssensor.",
     "soft.live_off": "Live-Tracking ist aus, daher bleiben diese Zonen leer, bis es eingeschaltet wird.",
     "soft.draw": "auf dem Raster ziehen, um sie zu zeichnen", "soft.delay": "Ausschaltverzögerung (s)", "soft.delay.help": "Sekunden, die die Zone nach dem letzten Anzeichen einer Person an bleibt; leer verwendet die gemeinsame Verzögerung der Zonen",
+    "soft.targets_all": "Zählt: alle Ziele", "soft.targets_people": "Zählt: nur Personen",
+    "soft.targets.help": "Welche verfolgten Ziele die Zone einschalten: nur Personen (Person oder Kind) oder alle, auch Ziele, die der Sensor noch als unbekannt meldet oder für ein Haustier, einen Ventilator oder einen Vorhang hält",
   },
 };
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -752,7 +758,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
       this._mode, this._active, !!this._saving, !!this._edit, this._regionEdit?.key, !!this._confirmedEmpty, this._forget,
       this._softActive, !!this._softEdit, this._live,
       // the rectangle sizes are left out while dragging: the buttons must not be replaced under the pointer
-      [...this._soft()].map(([id, z]) => (this._pointerDown ? [id, z.name] : [id, z.name, z.off_delay, z.x0, z.y0, z.x1, z.y1])),
+      [...this._soft()].map(([id, z]) => (this._pointerDown ? [id, z.name] : [id, z.name, z.off_delay, z.targets, z.x0, z.y0, z.x1, z.y1])),
       [...zones].map(([id, z]) => [id, z.cells.size, z.proximity, z.name]),
       REGION_KEYS.map((k) => regions[k].size),
       state?.attributes?.max_zones,
@@ -1096,7 +1102,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
   _entitySoft() {
     const zones = new Map();
     for (const z of this._hass?.states[this._config.entity]?.attributes?.software_zones || []) {
-      zones.set(z.id, { name: z.name || "", x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, off_delay: z.off_delay ?? null });
+      zones.set(z.id, { name: z.name || "", x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, off_delay: z.off_delay ?? null, targets: z.targets || "people" });
     }
     return zones;
   }
@@ -1142,12 +1148,13 @@ class AqaraFp400ZoneCard extends HTMLElement {
     if (!d) return;
     const snap = Math.floor(this._snapCm()); // the snapped points are whole cm, so one step can be a cm short
     if (Math.abs(p.x - d.anchor.x) < snap || Math.abs(p.y - d.anchor.y) < snap) return; // a click is not a rectangle
-    // the name and delay are read now, not at the press: a field edited just before the drag commits after the press
+    // the name, delay and targets are read now, not at the press: a field edited just before the drag commits after the press
     const edit = this._startSoftEdit();
-    const current = edit.get(d.id) || { name: "", off_delay: null };
+    const current = edit.get(d.id) || { name: "", off_delay: null, targets: "people" };
     edit.set(d.id, {
       name: current.name,
       off_delay: current.off_delay,
+      targets: current.targets,
       x0: Math.min(p.x, d.anchor.x),
       y0: Math.min(p.y, d.anchor.y),
       x1: Math.max(p.x, d.anchor.x),
@@ -1213,6 +1220,22 @@ class AqaraFp400ZoneCard extends HTMLElement {
       panel.appendChild(delay);
       const group = document.createElement("span");
       group.className = "btns";
+      // shows what the zone counts now; a click switches it (the label is updated here, the next render rebuilds it the same)
+      const targets = document.createElement("button");
+      targets.className = "secondary small";
+      targets.title = this._t("soft.targets.help");
+      targets.disabled = this._saving;
+      const label = (mode) => this._t(mode === "all" ? "soft.targets_all" : "soft.targets_people");
+      targets.textContent = label(z.targets);
+      targets.addEventListener("click", () => {
+        const edit = this._startSoftEdit();
+        if (!edit.has(active)) return;
+        const zone = edit.get(active);
+        zone.targets = zone.targets === "all" ? "people" : "all";
+        targets.textContent = label(zone.targets);
+        this._softTouched();
+      });
+      group.appendChild(targets);
       const del = document.createElement("button");
       del.className = "secondary small danger";
       del.textContent = this._t("delete");
@@ -1246,7 +1269,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
   }
 
   async _saveSoft() {
-    const zones = [...this._soft()].map(([id, z]) => ({ id, name: z.name || "", x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, ...(z.off_delay == null ? {} : { off_delay: z.off_delay }) }));
+    const zones = [...this._soft()].map(([id, z]) => ({ id, name: z.name || "", x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, targets: z.targets || "people", ...(z.off_delay == null ? {} : { off_delay: z.off_delay }) }));
     if (await this._runService("set_software_zones", { zones })) this._savedEdit("_softEdit");
   }
 

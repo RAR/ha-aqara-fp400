@@ -139,6 +139,6 @@ set_software_zones:
             - integration: matter
     zones:
       required: true
-      example: '[{"id": 1, "name": "Desk", "x0": -60, "y0": 100, "x1": 60, "y1": 220, "off_delay": 120}]'
+      example: '[{"id": 1, "name": "Desk", "x0": -60, "y0": 100, "x1": 60, "y1": 220, "off_delay": 120, "targets": "people"}]'
       selector:
         object:

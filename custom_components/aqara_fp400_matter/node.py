@@ -56,6 +56,8 @@ from .const import (
     MOTION_UNRECOGNIZED,
     REGIONS,
     SENSOR_ENDPOINT,
+    SOFTWARE_ZONE_TARGETS_ALL,
+    SOFTWARE_ZONE_TARGETS_PEOPLE,
     TARGET_POSTURES,
     TARGET_TYPES,
     TARGETS_EXPIRE_S,
@@ -118,10 +120,15 @@ class SoftwareZone:
     y1: int
     name: str = ""
     off_delay: float | None = None  # seconds; None follows the shared zone off delay
+    targets: str = SOFTWARE_ZONE_TARGETS_PEOPLE  # which targets count, see SOFTWARE_ZONE_TARGETS
 
     def contains(self, x: int, y: int) -> bool:
         """True when the position is inside the rectangle (edges included)."""
         return self.x0 <= x <= self.x1 and self.y0 <= y <= self.y1
+
+    def counts(self, target: Target) -> bool:
+        """True when the target is one this zone counts and it is inside the rectangle."""
+        return (target.is_person or self.targets == SOFTWARE_ZONE_TARGETS_ALL) and self.contains(target.x, target.y)
 
     def as_dict(self) -> dict[str, Any]:
         """Dict for the zones sensor attributes and for storage."""
@@ -133,6 +140,7 @@ class SoftwareZone:
             "x1": self.x1,
             "y1": self.y1,
             "off_delay": self.off_delay,
+            "targets": self.targets,
         }
 
 
@@ -379,7 +387,14 @@ class FP400Node:
         new = sorted(
             (
                 SoftwareZone(
-                    z.zone_id, min(z.x0, z.x1), min(z.y0, z.y1), max(z.x0, z.x1), max(z.y0, z.y1), z.name, z.off_delay
+                    z.zone_id,
+                    min(z.x0, z.x1),
+                    min(z.y0, z.y1),
+                    max(z.x0, z.x1),
+                    max(z.y0, z.y1),
+                    z.name,
+                    z.off_delay,
+                    z.targets,
                 )
                 for z in zones
             ),
@@ -389,15 +404,16 @@ class FP400Node:
             if zone.x1 <= zone.x0 or zone.y1 <= zone.y0:
                 raise ValueError(f"software zone {zone.zone_id} has no area")
         self.software_zones = new
-        for zone in new:  # a wait armed with the old delay or rectangle must not outlive the change
+        for zone in new:  # a wait armed with the old delay, rectangle or targets must not outlive the change
             before = old.get(zone.zone_id)
-            if before is not None and (before.off_delay, before.x0, before.y0, before.x1, before.y1) != (
-                zone.off_delay,
-                zone.x0,
-                zone.y0,
-                zone.x1,
-                zone.y1,
-            ):
+            if before is not None and (
+                before.off_delay,
+                before.x0,
+                before.y0,
+                before.x1,
+                before.y1,
+                before.targets,
+            ) != (zone.off_delay, zone.x0, zone.y0, zone.x1, zone.y1, zone.targets):
                 self._cancel_zone_off(-zone.zone_id)
         if self.save_software_zones is not None:
             self.save_software_zones(list(self.software_zones))
@@ -569,7 +585,7 @@ class FP400Node:
                 present = room_occupied and self.zone_event_presence.get(zone.zone_id, False)
             presence.append((zone.zone_id, present))
         for soft in self.software_zones:  # positions only: nothing to match without the stream
-            present = self.live_tracking and any(t.is_person and soft.contains(t.x, t.y) for t in self.targets)
+            present = self.live_tracking and any(soft.counts(t) for t in self.targets)
             presence.append((-soft.zone_id, present))
         for zone_id, present in presence:
             reported = self.zone_occupied.get(zone_id, False)

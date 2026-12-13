@@ -279,7 +279,7 @@
         },
         "zones": {
           "name": "Zonen",
-          "description": "Die vollständige Liste. Jeder Eintrag hat id (1-16), x0, y0, x1, y1 in cm und einen optionalen Namen und eine optionale off_delay in Sekunden (Standard: die gemeinsame Ausschaltverzögerung der Zonen); eine leere Liste entfernt alle."
+          "description": "Die vollständige Liste. Jeder Eintrag hat id (1-16), x0, y0, x1, y1 in cm einen optionalen Namen, eine optionale off_delay in Sekunden (Standard: die gemeinsame Ausschaltverzögerung der Zonen) und ein optionales targets, people (Standard: Person oder Kind) oder all (jedes verfolgte Ziel); eine leere Liste entfernt alle."
         }
       }
     }

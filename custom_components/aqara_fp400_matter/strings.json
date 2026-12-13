@@ -279,7 +279,7 @@
         },
         "zones": {
           "name": "Zones",
-          "description": "The full list. Each item has id (1-16), x0, y0, x1, y1 in cm and an optional name and an optional off_delay in seconds (default: the shared zone occupancy off delay); an empty list removes them all."
+          "description": "The full list. Each item has id (1-16), x0, y0, x1, y1 in cm and an optional name, an optional off_delay in seconds (default: the shared zone occupancy off delay) and an optional targets, people (default: person or child) or all (every tracked target); an empty list removes them all."
         }
       }
     }
