@@ -46,6 +46,9 @@ shaded area outside monitoring, selected-zone panel with Name / Proximity on-off
 ## Software layer (issue #30)
 `this._mode === "software"`: rectangles in cm in the sensor's x/y frame (`software_zones` attribute of the Zones sensor, saved with
 `set_software_zones`). `_cmAt(ev)` inverts the card's own mapping (`x = (AHEAD_COL - cx) * 50`, `y` from `_distY`, so it works for
-wall, corner and ceiling) and snaps to 10 cm (half a foot on imperial). Dragging redraws the selected zone from the pressed corner;
-a click alone does nothing. Rectangles are drawn only on this layer; `crop` is off on it. Control rebuilds ignore rectangle sizes while the
+wall, corner and ceiling) and snaps to 10 cm (half a foot on imperial). A press on the selected rectangle moves it (body) or
+resizes it (edge or corner within 8 px, `_softHit`; `_softCursor` sets `--fp-cursor` on hover); a press anywhere else redraws the selected
+zone from the pressed corner. A click alone on another rectangle selects it (`_endStroke`), otherwise does nothing. The other layers
+draw the rectangles as dashed outlines (`.soft.outline`, included in the `crop` box); `_subgrid` (the snap lines, built in `_buildGrid`)
+shows on this layer only; `crop` is off on it. Control rebuilds ignore rectangle sizes while the
 pointer is down (buttons must not be replaced under the pointer).

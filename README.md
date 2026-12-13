@@ -175,7 +175,9 @@ units: auto                # optional; auto (follow Home Assistant's unit system
 ```
 
 The *Software* layer draws the software zones: pick or add a zone, then drag on the grid to draw its rectangle (10 cm snap,
-half a foot on a US customary setup), and press Save. A zone lights up while someone is inside it.
+half a foot on a US customary setup; the fine grid on this layer shows the snap), and press Save. Drag the selected
+rectangle to move it, or an edge or corner to resize it; a click on another rectangle selects it. A zone lights up while
+someone is inside it, and the other layers show the software zones as dashed brown outlines.
 
 With `crop: true` the card shows just the box around the monitoring range, the other regions and the zones, which helps in a
 small room where most of the grid is outside the monitored area. The sensor's edge always stays in view. Painting the

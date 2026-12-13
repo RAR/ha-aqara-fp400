@@ -84,7 +84,7 @@ const STRINGS = {
     "unsaved": "You have unsaved changes.", "revert": "Revert", "save": "Save", "save_anyway": "Save anyway",
     "saving": "Saving…", "no_device": "Cannot resolve the device of {entity}",
     "layer.software": "Software", "layer.software.help": "Rectangles drawn with a fine snap and matched against the tracked positions (needs live tracking)",
-    "soft.hint": "Drag on the grid to draw the selected rectangle. Each one becomes an occupancy sensor.",
+    "soft.hint": "Drag on the grid to draw the selected rectangle; drag the rectangle to move it, or an edge or corner to resize it. Each one becomes an occupancy sensor.",
     "soft.live_off": "Live tracking is off, so these zones stay empty until it is switched on.",
     "soft.draw": "drag on the grid to draw it", "soft.delay": "Off delay (s)", "soft.delay.help": "Seconds the zone stays on after the last sign of someone; empty uses the shared zone off delay",
     "soft.targets_all": "Counts: all targets", "soft.targets_people": "Counts: people only",
@@ -130,7 +130,7 @@ const STRINGS = {
     "unsaved": "Je hebt niet-opgeslagen wijzigingen.", "revert": "Terugzetten", "save": "Opslaan", "save_anyway": "Toch opslaan",
     "saving": "Opslaan…", "no_device": "Kan het apparaat van {entity} niet vinden",
     "layer.software": "Software", "layer.software.help": "Rechthoeken met fijne uitlijning, vergeleken met de gevolgde posities (live volgen nodig)",
-    "soft.hint": "Sleep op het raster om de geselecteerde rechthoek te tekenen. Elke rechthoek wordt een aanwezigheidssensor.",
+    "soft.hint": "Sleep op het raster om de geselecteerde rechthoek te tekenen; sleep de rechthoek om hem te verplaatsen, of een rand of hoek om hem te vergroten of verkleinen. Elke rechthoek wordt een aanwezigheidssensor.",
     "soft.live_off": "Live volgen staat uit, dus deze zones blijven leeg tot het wordt ingeschakeld.",
     "soft.draw": "sleep op het raster om hem te tekenen", "soft.delay": "Uitschakelvertraging (s)", "soft.delay.help": "Seconden dat de zone aan blijft na het laatste teken van iemand; leeg gebruikt de gedeelde vertraging van zones",
     "soft.targets_all": "Telt: alle doelen", "soft.targets_people": "Telt: alleen personen",
@@ -176,7 +176,7 @@ const STRINGS = {
     "unsaved": "Es gibt ungespeicherte Änderungen.", "revert": "Verwerfen", "save": "Speichern", "save_anyway": "Trotzdem speichern",
     "saving": "Wird gespeichert…", "no_device": "Gerät von {entity} nicht gefunden",
     "layer.software": "Software", "layer.software.help": "Rechtecke mit feinem Raster, abgeglichen mit den verfolgten Positionen (Live-Tracking nötig)",
-    "soft.hint": "Auf dem Raster ziehen, um das gewählte Rechteck zu zeichnen. Jedes Rechteck wird ein Anwesenheitssensor.",
+    "soft.hint": "Auf dem Raster ziehen, um das gewählte Rechteck zu zeichnen; das Rechteck ziehen, um es zu verschieben, oder eine Kante oder Ecke, um die Größe zu ändern. Jedes Rechteck wird ein Anwesenheitssensor.",
     "soft.live_off": "Live-Tracking ist aus, daher bleiben diese Zonen leer, bis es eingeschaltet wird.",
     "soft.draw": "auf dem Raster ziehen, um sie zu zeichnen", "soft.delay": "Ausschaltverzögerung (s)", "soft.delay.help": "Sekunden, die die Zone nach dem letzten Anzeichen einer Person an bleibt; leer verwendet die gemeinsame Verzögerung der Zonen",
     "soft.targets_all": "Zählt: alle Ziele", "soft.targets_people": "Zählt: nur Personen",
@@ -202,7 +202,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
     this._regionEdit = null; // region edit: {key, cells:Set}
     this._softEdit = null; // software zones edit: Map<id, {name, x0, y0, x1, y1}> in cm
     this._softActive = 1;
-    this._softDraw = null; // the rectangle being dragged: {id, anchor, name}
+    this._softDraw = null; // the drag in progress: draw, move or resize, see _softPointer
     this._active = 1;
     this._pointerDown = false;
     this._paintValue = null;
@@ -273,7 +273,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
 
         .grid { position: relative; width: 100%; aspect-ratio: ${COLS + GUTTER} / ${ROWS}; touch-action: none; user-select: none; border-radius: 10px; background: var(--secondary-background-color); overflow: hidden; }
         svg { width: 100%; height: 100%; display: block; }
-        .cell { stroke: var(--divider-color, rgba(127,127,127,0.3)); stroke-width: 0.025; fill: var(--primary-text-color); fill-opacity: 0; cursor: crosshair; transition: fill-opacity 0.1s; }
+        .cell { stroke: var(--divider-color, rgba(127,127,127,0.3)); stroke-width: 0.025; fill: var(--primary-text-color); fill-opacity: 0; cursor: var(--fp-cursor, crosshair); transition: fill-opacity 0.1s; }
         .cell.outside { fill-opacity: 0.07; }
         .cell.edge { fill-opacity: 0.04; }
         .cell.painted { fill-opacity: 0.6; }
@@ -293,6 +293,9 @@ class AqaraFp400ZoneCard extends HTMLElement {
         .soft { fill: #795548; fill-opacity: 0.12; stroke: #795548; stroke-width: 0.08; stroke-dasharray: 0.3 0.2; pointer-events: none; }
         .soft.active { stroke-width: 0.14; fill-opacity: 0.2; }
         .soft.occupied { fill-opacity: 0.4; }
+        .soft.outline { fill: none; stroke-opacity: 0.75; }
+        .soft-handle { fill: #795548; pointer-events: none; }
+        .subgrid line { stroke: #795548; stroke-opacity: 0.22; stroke-width: 0.012; pointer-events: none; }
         .soft-label { font-size: 0.7px; fill: #795548; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
         .target-halo { fill: var(--primary-color); fill-opacity: 0.18; }
         .target.other { fill: var(--secondary-text-color); stroke: var(--card-background-color, #fff); stroke-dasharray: 0.12 0.08; }
@@ -436,6 +439,13 @@ class AqaraFp400ZoneCard extends HTMLElement {
       box.x1 = Math.min(COLS, Math.max(box.x1, sx + 0.6));
       box.y0 = Math.min(box.y0, sy);
       box.y1 = Math.max(box.y1, sy);
+      for (const z of this._soft().values()) { // their outlines are drawn on every layer
+        const [ya, yb] = [this._distY(z.y0), this._distY(z.y1)];
+        box.x0 = Math.max(0, Math.min(box.x0, AHEAD_COL - z.x1 / CELL_CM - 0.5));
+        box.x1 = Math.min(COLS, Math.max(box.x1, AHEAD_COL - z.x0 / CELL_CM + 0.5));
+        box.y0 = Math.max(0, Math.min(box.y0, Math.min(ya, yb) - 0.5));
+        box.y1 = Math.min(ROWS, Math.max(box.y1, Math.max(ya, yb) + 0.5));
+      }
       const old = (this._edit || this._regionEdit) && this._box;
       if (old) {
         box = { x0: Math.min(box.x0, old.x0), x1: Math.max(box.x1, old.x1), y0: Math.min(box.y0, old.y0), y1: Math.max(box.y1, old.y1) };
@@ -509,6 +519,20 @@ class AqaraFp400ZoneCard extends HTMLElement {
       }
     }
     this._svg.appendChild(cellLayer);
+
+    // the Software layer's snap (10 cm, or half a foot), drawn from the sensor outwards; shown on that layer only
+    this._subgrid = this._el("g", { style: "display:none" }, "subgrid");
+    const step = this._snapCm();
+    const [yMin, yMax] = this._ceiling ? [(-CEILING_ROWS / 2) * CELL_CM, (CEILING_ROWS / 2) * CELL_CM] : [0, ROWS * CELL_CM];
+    for (let k = Math.ceil(((AHEAD_COL - COLS) * CELL_CM) / step); k * step <= AHEAD_COL * CELL_CM; k++) {
+      const x = AHEAD_COL - (k * step) / CELL_CM;
+      this._subgrid.appendChild(this._el("line", { x1: x, y1: 0, x2: x, y2: viewRows }));
+    }
+    for (let k = Math.ceil(yMin / step); k * step <= yMax; k++) {
+      const y = this._distY(k * step);
+      this._subgrid.appendChild(this._el("line", { x1: 0, y1: y, x2: COLS, y2: y }));
+    }
+    this._svg.appendChild(this._subgrid);
 
     this._regionLayer = this._el("g");
     this._svg.appendChild(this._regionLayer);
@@ -717,17 +741,32 @@ class AqaraFp400ZoneCard extends HTMLElement {
       this._regionLayer.appendChild(path);
     }
 
+    // software zones: filled and labelled on their own layer, a dashed outline on the others
+    const softMode = this._mode === "software";
     this._softLayer.innerHTML = "";
-    if (this._mode === "software") {
-      for (const [id, z] of this._soft()) {
-        const [ya, yb] = [this._distY(z.y0), this._distY(z.y1)];
-        const x = AHEAD_COL - z.x1 / CELL_CM;
-        const inside = targets.some((t) => (!t.type || t.type === "person" || t.type === "child") && t.x >= z.x0 && t.x <= z.x1 && t.y >= z.y0 && t.y <= z.y1);
-        const cls = "soft" + (id === this._softActive ? " active" : "") + (inside ? " occupied" : "");
-        this._softLayer.appendChild(this._el("rect", { x, y: Math.min(ya, yb), width: (z.x1 - z.x0) / CELL_CM, height: Math.abs(yb - ya) }, cls));
-        const label = this._el("text", { x: x + (z.x1 - z.x0) / CELL_CM / 2, y: (ya + yb) / 2 }, "soft-label");
-        label.textContent = z.name || String(id);
-        this._softLayer.appendChild(label);
+    this._subgrid.style.display = softMode ? "" : "none";
+    if (!softMode) this.shadowRoot.querySelector(".grid").style.removeProperty("--fp-cursor");
+    for (const [id, z] of this._soft()) {
+      const [ya, yb] = [this._distY(z.y0), this._distY(z.y1)];
+      const x = AHEAD_COL - z.x1 / CELL_CM;
+      const y = Math.min(ya, yb);
+      const w = (z.x1 - z.x0) / CELL_CM;
+      const h = Math.abs(yb - ya);
+      if (!softMode) {
+        this._softLayer.appendChild(this._el("rect", { x, y, width: w, height: h }, "soft outline"));
+        continue;
+      }
+      const counted = (t) => z.targets === "all" || !t.type || t.type === "person" || t.type === "child";
+      const inside = targets.some((t) => counted(t) && t.x >= z.x0 && t.x <= z.x1 && t.y >= z.y0 && t.y <= z.y1);
+      const cls = "soft" + (id === this._softActive ? " active" : "") + (inside ? " occupied" : "");
+      this._softLayer.appendChild(this._el("rect", { x, y, width: w, height: h }, cls));
+      const label = this._el("text", { x: x + w / 2, y: y + h / 2 }, "soft-label");
+      label.textContent = z.name || String(id);
+      this._softLayer.appendChild(label);
+      if (id === this._softActive) { // corner handles: the selected rectangle can be resized and moved
+        for (const [hx, hy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) {
+          this._softLayer.appendChild(this._el("rect", { x: hx - 0.09, y: hy - 0.09, width: 0.18, height: 0.18 }, "soft-handle"));
+        }
       }
     }
 
@@ -1074,6 +1113,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
       this._pointerDown = true;
       ev.target.setPointerCapture?.(ev.pointerId);
     } else if (!this._pointerDown) {
+      if (this._mode === "software") this._softCursor(ev);
       return;
     }
     if (this._mode === "software") {
@@ -1093,7 +1133,15 @@ class AqaraFp400ZoneCard extends HTMLElement {
   _endStroke() {
     if (!this._pointerDown) return;
     this._pointerDown = false;
+    const d = this._softDraw;
     this._softDraw = null;
+    if (d && d.mode === "draw" && !d.changed && this._mode === "software") {
+      // a click (no drag) on another rectangle selects it; the smallest one where they overlap
+      const hit = [...this._soft()]
+        .filter(([id, z]) => id !== d.id && d.raw.x >= z.x0 && d.raw.x <= z.x1 && d.raw.y >= z.y0 && d.raw.y <= z.y1)
+        .sort(([, a], [, b]) => (a.x1 - a.x0) * (a.y1 - a.y0) - (b.x1 - b.x0) * (b.y1 - b.y0))[0];
+      if (hit) this._softActive = hit[0];
+    }
     this._render(); // the cropped box catches up with what was painted
   }
 
@@ -1124,42 +1172,84 @@ class AqaraFp400ZoneCard extends HTMLElement {
     return this._imperial() ? FOOT_CM / 2 : 10;
   }
 
-  // a pointer position in the sensor's own x/y frame in cm (what the position stream uses), snapped
-  _cmAt(ev) {
+  // a pointer position in the sensor's own x/y frame in cm (what the position stream uses), snapped unless raw
+  _cmAt(ev, raw = false) {
     const pt = this._svg.createSVGPoint();
     pt.x = ev.clientX;
     pt.y = ev.clientY;
     const p = pt.matrixTransform(this._svg.getScreenCTM().inverse());
-    const snap = this._snapCm();
     const x = (AHEAD_COL - p.x) * CELL_CM;
     const y = (p.y - this._distY(0)) * (this._top ? 1 : -1) * CELL_CM;
+    if (raw) return { x, y };
+    const snap = this._snapCm();
     const clamp = (v) => Math.max(-2000, Math.min(2000, Math.round(Math.round(v / snap) * snap)));
     return { x: clamp(x), y: clamp(y) };
   }
 
-  // press: remember the corner; drag: the selected rectangle follows from that corner to the pointer
+  // What a press at this (unsnapped) position grabs on the selected rectangle: {ex, ey} names the edges
+  // within reach (both: a corner; neither: the body, which moves it), null when the press is outside it.
+  _softHit(ev) {
+    const z = this._soft().get(this._softActive);
+    if (!z) return null;
+    const p = this._cmAt(ev, true);
+    const reach = (8 / (this._svg.getScreenCTM().a || 1)) * CELL_CM; // 8 px in cm
+    const tx = Math.min(reach, (z.x1 - z.x0) / 4);
+    const ty = Math.min(reach, (z.y1 - z.y0) / 4);
+    if (p.x < z.x0 - reach || p.x > z.x1 + reach || p.y < z.y0 - reach || p.y > z.y1 + reach) return null;
+    const ex = p.x <= z.x0 + tx ? "x0" : p.x >= z.x1 - tx ? "x1" : null;
+    const ey = p.y <= z.y0 + ty ? "y0" : p.y >= z.y1 - ty ? "y1" : null;
+    return { ex, ey };
+  }
+
+  // the cursor says what a press would do: move, resize along an axis or from a corner, or draw
+  _softCursor(ev) {
+    const hit = this._softHit(ev);
+    let cursor = "crosshair";
+    if (hit) {
+      const left = hit.ex === "x1"; // x grows to the left on screen
+      const top = (hit.ey === "y0") === !!this._top;
+      cursor = hit.ex && hit.ey ? (left === top ? "nwse-resize" : "nesw-resize") : hit.ex ? "ew-resize" : hit.ey ? "ns-resize" : "move";
+    }
+    this.shadowRoot.querySelector(".grid").style.setProperty("--fp-cursor", cursor);
+  }
+
+  // press on the selected rectangle: its body moves it, an edge or corner resizes it; press anywhere else:
+  // that point is a corner and the rectangle is drawn from it to the pointer
   _softPointer(ev, down) {
     const p = this._cmAt(ev);
     if (down) {
-      this._softDraw = { id: this._softActive, anchor: p };
+      const hit = this._softHit(ev);
+      const orig = this._soft().get(this._softActive);
+      this._softDraw = hit
+        ? { id: this._softActive, mode: hit.ex || hit.ey ? "resize" : "move", ex: hit.ex, ey: hit.ey, start: p, orig: { ...orig } }
+        : { id: this._softActive, mode: "draw", anchor: p, raw: this._cmAt(ev, true) };
       return;
     }
     const d = this._softDraw;
     if (!d) return;
     const snap = Math.floor(this._snapCm()); // the snapped points are whole cm, so one step can be a cm short
-    if (Math.abs(p.x - d.anchor.x) < snap || Math.abs(p.y - d.anchor.y) < snap) return; // a click is not a rectangle
+    let rect;
+    if (d.mode === "draw") {
+      rect = { x0: Math.min(p.x, d.anchor.x), y0: Math.min(p.y, d.anchor.y), x1: Math.max(p.x, d.anchor.x), y1: Math.max(p.y, d.anchor.y) };
+    } else if (d.mode === "move") {
+      const o = d.orig;
+      const dx = Math.max(-2000 - o.x0, Math.min(2000 - o.x1, p.x - d.start.x));
+      const dy = Math.max(-2000 - o.y0, Math.min(2000 - o.y1, p.y - d.start.y));
+      rect = { x0: o.x0 + dx, y0: o.y0 + dy, x1: o.x1 + dx, y1: o.y1 + dy };
+    } else {
+      const o = { ...d.orig };
+      if (d.ex) o[d.ex] = p.x;
+      if (d.ey) o[d.ey] = p.y;
+      rect = { x0: Math.min(o.x0, o.x1), y0: Math.min(o.y0, o.y1), x1: Math.max(o.x0, o.x1), y1: Math.max(o.y0, o.y1) };
+    }
+    if (rect.x1 - rect.x0 < snap || rect.y1 - rect.y0 < snap) return; // a click is not a rectangle
+    const shown = this._soft().get(d.id);
+    if (shown && shown.x0 === rect.x0 && shown.y0 === rect.y0 && shown.x1 === rect.x1 && shown.y1 === rect.y1) return;
     // the name, delay and targets are read now, not at the press: a field edited just before the drag commits after the press
     const edit = this._startSoftEdit();
     const current = edit.get(d.id) || { name: "", off_delay: null, targets: "people" };
-    edit.set(d.id, {
-      name: current.name,
-      off_delay: current.off_delay,
-      targets: current.targets,
-      x0: Math.min(p.x, d.anchor.x),
-      y0: Math.min(p.y, d.anchor.y),
-      x1: Math.max(p.x, d.anchor.x),
-      y1: Math.max(p.y, d.anchor.y),
-    });
+    edit.set(d.id, { name: current.name, off_delay: current.off_delay, targets: current.targets, ...rect });
+    d.changed = true;
   }
 
   _softTools(tools, panel) {
