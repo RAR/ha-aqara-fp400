@@ -85,6 +85,7 @@ any automations. Cards configured as `custom:aqara-fp400-zone-card` keep working
 | `select.<name>_radar_install_mode` / `_side_install_position` / `_coordinate_reverse` / `_detection_direction` / `_proximity_distance_level` | install and detection settings |
 | `number.<name>_radar_install_height` | mounting height in mm (limits from the device) |
 | `number.<name>_radar_zone_occupancy_off_delay` | seconds a zone occupancy sensor stays on after the last sign of someone in the zone (default 30), so a short tracker dropout or a slow leave event does not flap it |
+| `number.<name>_radar_target_hold` | seconds the last tracked positions are kept after the device reports nobody (default 0: dropped at once). The device can lose a person who sits still — people count 0, then occupancy clear — and sends no positions while they do, so software zones and tracking-based zone sensors go off with someone still there. With a hold they stay on until a new position moves the target out, or the hold runs out. The device can also end the track with an empty position report; with a hold, targets that were still in their last report are kept then too, and someone who walks out (moving in their last report) goes at once. A software zone needs `targets: all` if the device re-types the person as a non-person |
 | `switch.<name>_radar_live_tracking` | keeps the position stream alive (~7 updates/s while someone moves) |
 | `button.<name>_radar_start_background_learning` | starts the AI space background learning |
 | `button.<name>_radar_clear_zones` | removes all zones |
