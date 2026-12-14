@@ -973,9 +973,22 @@ class FP400Node:
             raw_targets = _get(payload, "location", "targets", 0, default=[]) if isinstance(payload, dict) else []
             ceiling = self.config_attr(ATTR_INSTALL_MODE) == INSTALL_MODE_TOP
             parsed = (parse_target(item, ceiling=ceiling) for item in raw_targets or [])
-            self.targets = [t for t in parsed if t is not None]
-            self.targets_updated = dt_util.utcnow()
-            self._schedule_target_expiry()
+            fresh = [t for t in parsed if t is not None]
+            if fresh or self.target_hold_s <= 0:
+                self.targets = fresh
+                self.targets_updated = dt_util.utcnow()
+                self._schedule_target_expiry()
+            else:
+                # With a hold, an empty frame keeps the targets that were still in their last frame: the
+                # device can end the track of someone who stays put (in #33 a seated person lying down),
+                # while someone walking out is active in their last frame and goes at once. The hold
+                # then decides; an empty frame does not restart it, so repeated ones cannot keep a target.
+                held = [t for t in self.targets if t.activity == "still"]
+                if held != self.targets:
+                    self.targets = held
+                    self.targets_updated = dt_util.utcnow()
+                if self._expire_targets_unsub is None:
+                    self._schedule_target_expiry()
             self._notify_targets()
         elif data.cluster_id == CLUSTER_RADAR and data.event_id == EVENT_MOTION_DETECTED:
             code = _get(payload, "state", "motion", 0, default=None) if isinstance(payload, dict) else payload

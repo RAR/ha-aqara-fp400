@@ -6,6 +6,7 @@ import base64
 from datetime import timedelta
 from unittest.mock import MagicMock
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -382,11 +383,12 @@ async def test_late_frame_after_room_empties_expires(hass: HomeAssistant, matter
     assert hass.states.get(people).state == "1"
 
 
-async def test_target_hold_keeps_positions(hass: HomeAssistant, matter_client: MagicMock, fp400) -> None:
+async def test_target_hold_keeps_positions(
+    hass: HomeAssistant, matter_client: MagicMock, fp400, freezer: FrozenDateTimeFactory
+) -> None:
     """With a target hold, the last positions outlive the device's "nobody" verdict for that long (#33)."""
     from datetime import timedelta
 
-    from homeassistant.util import dt as dt_util
     from tests.common import async_fire_time_changed
 
     people = "sensor.aqara_spatial_multi_sensor_fp400_radar_tracked_people"
@@ -419,7 +421,8 @@ async def test_target_hold_keeps_positions(hass: HomeAssistant, matter_client: M
         await hass.async_block_till_done()
 
     async def later(seconds: float) -> None:
-        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
+        freezer.tick(timedelta(seconds=seconds))
+        async_fire_time_changed(hass)
         await hass.async_block_till_done()
 
     await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
@@ -461,6 +464,79 @@ async def test_target_hold_keeps_positions(hass: HomeAssistant, matter_client: M
     assert hass.states.get(people).state == "1"
     await hass.services.async_call("number", "set_value", {"entity_id": hold, "value": 0}, blocking=True)
     assert hass.states.get(people).state == "0"
+
+
+async def test_target_hold_keeps_still_targets_on_empty_frame(
+    hass: HomeAssistant, matter_client: MagicMock, fp400, freezer: FrozenDateTimeFactory
+) -> None:
+    """With a hold, an empty frame keeps the targets that were still and drops the moving ones (#33)."""
+    from datetime import timedelta
+
+    from tests.common import async_fire_time_changed
+
+    people = "sensor.aqara_spatial_multi_sensor_fp400_radar_tracked_people"
+    switch = "switch.aqara_spatial_multi_sensor_fp400_radar_live_tracking"
+    hold = "number.aqara_spatial_multi_sensor_fp400_radar_target_hold"
+    await hass.services.async_call(
+        "aqara_fp400_matter",
+        "set_software_zones",
+        {
+            "device_id": _radar_device(hass),
+            "zones": [{"id": 1, "x0": -60, "y0": 50, "x1": 60, "y1": 150, "off_delay": 0}],
+        },
+        blocking=True,
+    )
+
+    async def frame(targets: list[dict]) -> None:
+        event = MatterNodeEvent(
+            node_id=fp400.node_id,
+            endpoint_id=1,
+            cluster_id=CLUSTER_LOCATION,
+            event_id=0,
+            event_number=1,
+            priority=1,
+            timestamp=0,
+            timestamp_type=0,
+            data={"targets": targets},
+        )
+        await trigger_subscription_callback(hass, matter_client, EventType.NODE_EVENT, event, node_id=fp400.node_id)
+        await hass.async_block_till_done()
+
+    async def later(seconds: float) -> None:
+        freezer.tick(timedelta(seconds=seconds))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+    seated = {"targetId": 1, "x": 10, "y": 100, "cell": 0, "targetType": 0}
+    walking = {"targetId": 2, "x": 300, "y": 400, "cell": 12, "targetType": 0}
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    await _push_attribute(hass, matter_client, fp400, "1/1030/0", 1)
+    await _push_attribute(hass, matter_client, fp400, f"1/{CLUSTER_RADAR}/2", 2)
+
+    # Without a hold an empty frame drops everyone, as before.
+    await frame([seated, walking])
+    assert hass.states.get(people).state == "2"
+    await frame([])
+    assert hass.states.get(people).state == "0"
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "off"
+
+    # With a hold the seated person stays (the frame comes before the device's "nobody"), the walking one goes.
+    await hass.services.async_call("number", "set_value", {"entity_id": hold, "value": 300}, blocking=True)
+    await frame([seated, walking])
+    await frame([])
+    assert hass.states.get(people).state == "1"
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "on"
+    await _push_attribute(hass, matter_client, fp400, f"1/{CLUSTER_RADAR}/2", 0)
+    await _push_attribute(hass, matter_client, fp400, "1/1030/0", 0)
+    await hass.async_block_till_done()
+
+    # More empty frames do not restart the hold, so it ends 300 s after the "nobody" report.
+    await later(200)
+    await frame([])
+    assert hass.states.get(people).state == "1"
+    await later(101)
+    assert hass.states.get(people).state == "0"
+    assert hass.states.get(SOFT1_OCCUPANCY).state == "off"
 
 
 async def test_region_push_updates_sensor(hass: HomeAssistant, matter_client: MagicMock, fp400) -> None:
