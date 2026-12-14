@@ -174,10 +174,12 @@ sensor_at: top             # optional; top (like the Aqara app) or bottom
 units: auto                # optional; auto (follow Home Assistant's unit system), metric or imperial
 ```
 
-The *Software* layer draws the software zones: pick or add a zone, then drag on the grid to draw its rectangle (10 cm snap,
-half a foot on a US customary setup; the fine grid on this layer shows the snap), and press Save. Drag the selected
-rectangle to move it, or an edge or corner to resize it; a click on another rectangle selects it. A zone lights up while
-someone is inside it, and the other layers show the software zones as dashed brown outlines.
+The *Software* layer draws the software zones: pick or add a zone, then drag on the grid to draw its rectangle, and press
+Save. Drag the selected rectangle to move it, or an edge or corner to resize it; a click on another rectangle selects it. A
+zone lights up while someone is inside it, and the other layers show the software zones as dashed brown outlines. The
+*Snap* menu on that layer sets the step the edges move in: 50 cm, 10 cm (the default), 5 cm or free (to the centimetre), or
+1 ft, 6 in (the default), 3 in or free on a US customary setup. The fine grid on the layer shows the snap, and the choice is
+remembered in the browser. The *Zones* layer stays on the sensor's 50 cm cells, which is all the device itself can store.
 
 With `crop: true` the card shows just the box around the monitoring range, the other regions and the zones, which helps in a
 small room where most of the grid is outside the monitored area. The sensor's edge always stays in view. Painting the

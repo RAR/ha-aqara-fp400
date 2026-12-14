@@ -30,6 +30,14 @@ const CELL_CM = 50;
 const CEILING_ROW0 = 2;
 const CEILING_ROWS = 16;
 const FOOT_CM = 30.48;
+// the Software layer's snap choices in cm per unit system ("free" keeps whole cm), see _snapCm
+const SNAP_KEYS = ["coarse", "normal", "fine", "free"];
+const SNAPS = {
+  metric: { coarse: 50, normal: 10, fine: 5, free: 1 },
+  imperial: { coarse: FOOT_CM, normal: FOOT_CM / 2, fine: FOOT_CM / 4, free: 1 },
+};
+const SNAP_LABELS = { metric: { coarse: "50 cm", normal: "10 cm", fine: "5 cm" }, imperial: { coarse: "1 ft", normal: "6 in", fine: "3 in" } };
+const SNAP_STORE = "aqara-fp400-zone-card.snap";
 const SOFT_COLOR = "#795548";
 const MAX_SOFT_ZONES = 16;
 const GUTTER = 1.6; // left gutter (grid units) for the distance labels
@@ -88,6 +96,8 @@ const STRINGS = {
     "soft.live_off": "Live tracking is off, so these zones stay empty until it is switched on.",
     "soft.draw": "drag on the grid to draw it", "soft.delay": "Off delay (s)", "soft.delay.help": "Seconds the zone stays on after the last sign of someone; empty uses the shared zone off delay",
     "soft.targets_all": "Counts: all targets", "soft.targets_people": "Counts: people only",
+    "soft.snap": "Snap", "soft.snap.free": "Free",
+    "soft.snap.help": "The step the rectangle edges move in, remembered in this browser; Free follows the pointer to the centimetre",
     "soft.targets.help": "Which tracked targets turn the zone on: people only (person or child), or all of them, including targets the sensor still reports as unknown or has taken for a pet, a fan or a curtain",
   },
   nl: {
@@ -134,6 +144,8 @@ const STRINGS = {
     "soft.live_off": "Live volgen staat uit, dus deze zones blijven leeg tot het wordt ingeschakeld.",
     "soft.draw": "sleep op het raster om hem te tekenen", "soft.delay": "Uitschakelvertraging (s)", "soft.delay.help": "Seconden dat de zone aan blijft na het laatste teken van iemand; leeg gebruikt de gedeelde vertraging van zones",
     "soft.targets_all": "Telt: alle doelen", "soft.targets_people": "Telt: alleen personen",
+    "soft.snap": "Raster", "soft.snap.free": "Vrij",
+    "soft.snap.help": "De stap waarin de randen van de rechthoek verspringen, onthouden in deze browser; Vrij volgt de aanwijzer tot op de centimeter",
     "soft.targets.help": "Welke gevolgde doelen de zone aanzetten: alleen personen (persoon of kind), of alle, ook doelen die de sensor nog als onbekend meldt of voor een huisdier, ventilator of gordijn aanziet",
   },
   de: {
@@ -180,6 +192,8 @@ const STRINGS = {
     "soft.live_off": "Live-Tracking ist aus, daher bleiben diese Zonen leer, bis es eingeschaltet wird.",
     "soft.draw": "auf dem Raster ziehen, um sie zu zeichnen", "soft.delay": "Ausschaltverzögerung (s)", "soft.delay.help": "Sekunden, die die Zone nach dem letzten Anzeichen einer Person an bleibt; leer verwendet die gemeinsame Verzögerung der Zonen",
     "soft.targets_all": "Zählt: alle Ziele", "soft.targets_people": "Zählt: nur Personen",
+    "soft.snap": "Raster", "soft.snap.free": "Frei",
+    "soft.snap.help": "Die Schrittweite, in der die Kanten des Rechtecks springen, in diesem Browser gespeichert; Frei folgt dem Zeiger zentimetergenau",
     "soft.targets.help": "Welche verfolgten Ziele die Zone einschalten: nur Personen (Person oder Kind) oder alle, auch Ziele, die der Sensor noch als unbekannt meldet oder für ein Haustier, einen Ventilator oder einen Vorhang hält",
   },
 };
@@ -296,12 +310,15 @@ class AqaraFp400ZoneCard extends HTMLElement {
         .soft.outline { fill: none; stroke-opacity: 0.75; }
         .soft-handle { fill: #795548; pointer-events: none; }
         .subgrid line { stroke: #795548; stroke-opacity: 0.22; stroke-width: 0.012; pointer-events: none; }
+        .subgrid.fine line { stroke-opacity: 0.12; }
         .soft-label { font-size: 0.7px; fill: #795548; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
         .target-halo { fill: var(--primary-color); fill-opacity: 0.18; }
         .target.other { fill: var(--secondary-text-color); stroke: var(--card-background-color, #fff); stroke-dasharray: 0.12 0.08; }
         .target.other.still { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); }
 
         .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+        .tools .snap { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 0.86em; color: var(--secondary-text-color); }
+        .tools .snap select { font: inherit; min-height: 34px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--primary-text-color); }
         .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px 6px 10px; border-radius: 20px; cursor: pointer; font-size: 0.92em; border: 2px solid transparent; background: var(--secondary-background-color); color: var(--primary-text-color); transition: border-color 0.15s, background 0.15s; }
         .chip:hover { border-color: var(--divider-color); }
         .chip .dot { width: 14px; height: 14px; border-radius: 50%; }
@@ -462,7 +479,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
   }
 
   _gridKey() {
-    return `${COLS}x${ROWS}:${this._ceiling ? "ceiling" : "side"}:${this._imperial() ? "ft" : "m"}`;
+    return `${COLS}x${ROWS}:${this._ceiling ? "ceiling" : "side"}:${this._imperial() ? "ft" : "m"}:${this._snapKey()}`;
   }
 
   _buildGrid() {
@@ -520,17 +537,20 @@ class AqaraFp400ZoneCard extends HTMLElement {
     }
     this._svg.appendChild(cellLayer);
 
-    // the Software layer's snap (10 cm, or half a foot), drawn from the sensor outwards; shown on that layer only
-    this._subgrid = this._el("g", { style: "display:none" }, "subgrid");
+    // the Software layer's snap (see _snapCm), drawn from the sensor outwards; shown on that layer only, and not
+    // at all for a free snap (lines every cm would only grey the grid)
     const step = this._snapCm();
+    this._subgrid = this._el("g", { style: "display:none" }, step < 10 ? "subgrid fine" : "subgrid");
     const [yMin, yMax] = this._ceiling ? [(-CEILING_ROWS / 2) * CELL_CM, (CEILING_ROWS / 2) * CELL_CM] : [0, ROWS * CELL_CM];
-    for (let k = Math.ceil(((AHEAD_COL - COLS) * CELL_CM) / step); k * step <= AHEAD_COL * CELL_CM; k++) {
-      const x = AHEAD_COL - (k * step) / CELL_CM;
-      this._subgrid.appendChild(this._el("line", { x1: x, y1: 0, x2: x, y2: viewRows }));
-    }
-    for (let k = Math.ceil(yMin / step); k * step <= yMax; k++) {
-      const y = this._distY(k * step);
-      this._subgrid.appendChild(this._el("line", { x1: 0, y1: y, x2: COLS, y2: y }));
+    if (this._snapKey() !== "free") {
+      for (let k = Math.ceil(((AHEAD_COL - COLS) * CELL_CM) / step); k * step <= AHEAD_COL * CELL_CM; k++) {
+        const x = AHEAD_COL - (k * step) / CELL_CM;
+        this._subgrid.appendChild(this._el("line", { x1: x, y1: 0, x2: x, y2: viewRows }));
+      }
+      for (let k = Math.ceil(yMin / step); k * step <= yMax; k++) {
+        const y = this._distY(k * step);
+        this._subgrid.appendChild(this._el("line", { x1: 0, y1: y, x2: COLS, y2: y }));
+      }
     }
     this._svg.appendChild(this._subgrid);
 
@@ -1167,9 +1187,38 @@ class AqaraFp400ZoneCard extends HTMLElement {
     return this._softEdit;
   }
 
-  // the snap: 10 cm, or half a foot on a US customary card
+  // the snap in cm: the choice made on the Software layer (kept in this browser), by default 10 cm, or half a
+  // foot on a US customary card
   _snapCm() {
-    return this._imperial() ? FOOT_CM / 2 : 10;
+    return SNAPS[this._imperial() ? "imperial" : "metric"][this._snapKey()];
+  }
+
+  _snapKey() {
+    if (!this._snap) {
+      let stored = null;
+      try {
+        stored = window.localStorage.getItem(SNAP_STORE);
+      } catch (e) {
+        // storage blocked: the default for this page
+      }
+      this._snap = SNAP_KEYS.includes(stored) ? stored : "normal";
+    }
+    return this._snap;
+  }
+
+  _setSnap(key) {
+    this._snap = key;
+    try {
+      window.localStorage.setItem(SNAP_STORE, key);
+    } catch (e) {
+      // storage blocked: kept until the page reloads
+    }
+    this._render(); // the fine grid follows (see _gridKey)
+  }
+
+  // a software zone's side, to the cm in metres or to the inch in feet and inches
+  _fmtSize(cm) {
+    return this._imperial() ? this._feetInches(cm) : `${(cm / 100).toFixed(2)} m`;
   }
 
   // a pointer position in the sensor's own x/y frame in cm (what the position stream uses), snapped unless raw
@@ -1223,10 +1272,13 @@ class AqaraFp400ZoneCard extends HTMLElement {
       this._softDraw = hit
         ? { id: this._softActive, mode: hit.ex || hit.ey ? "resize" : "move", ex: hit.ex, ey: hit.ey, start: p, orig: { ...orig } }
         : { id: this._softActive, mode: "draw", anchor: p, raw: this._cmAt(ev, true) };
+      this._softDraw.press = { x: ev.clientX, y: ev.clientY };
       return;
     }
     const d = this._softDraw;
     if (!d) return;
+    // a few pixels of wobble in a click change nothing, which matters with a fine or free snap
+    if (!d.changed && Math.hypot(ev.clientX - d.press.x, ev.clientY - d.press.y) < 4) return;
     const snap = Math.floor(this._snapCm()); // the snapped points are whole cm, so one step can be a cm short
     let rect;
     if (d.mode === "draw") {
@@ -1275,10 +1327,26 @@ class AqaraFp400ZoneCard extends HTMLElement {
       add.addEventListener("click", () => { this._softActive = nextId; this._render(); });
       tools.appendChild(add);
     }
+    const snap = document.createElement("label");
+    snap.className = "snap";
+    snap.title = this._t("soft.snap.help");
+    snap.textContent = this._t("soft.snap");
+    const select = document.createElement("select");
+    const units = this._imperial() ? "imperial" : "metric";
+    for (const key of SNAP_KEYS) {
+      const option = document.createElement("option");
+      option.value = key;
+      option.textContent = key === "free" ? this._t("soft.snap.free") : SNAP_LABELS[units][key];
+      option.selected = key === this._snapKey();
+      select.appendChild(option);
+    }
+    select.addEventListener("change", () => this._setSnap(select.value));
+    snap.appendChild(select);
+    tools.appendChild(snap);
     if (!adding) {
       const z = soft.get(active);
       panel.innerHTML = `<span class="name"><span class="dot" style="background:${SOFT_COLOR}"></span>${this._esc(z.name || this._t("zone", { id: active }))}</span>
-        <span class="meta">${this._fmtDist(z.x1 - z.x0)} × ${this._fmtDist(z.y1 - z.y0)}</span><span class="spacer"></span>`;
+        <span class="meta">${this._fmtSize(z.x1 - z.x0)} × ${this._fmtSize(z.y1 - z.y0)}</span><span class="spacer"></span>`;
       const input = document.createElement("input");
       input.className = "name-input";
       input.maxLength = 32;
