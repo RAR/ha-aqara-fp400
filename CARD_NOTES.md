@@ -46,7 +46,10 @@ shaded area outside monitoring, selected-zone panel with Name / Proximity on-off
 ## Software layer (issue #30)
 `this._mode === "software"`: rectangles in cm in the sensor's x/y frame (`software_zones` attribute of the Zones sensor, saved with
 `set_software_zones`). `_cmAt(ev)` inverts the card's own mapping (`x = (AHEAD_COL - cx) * 50`, `y` from `_distY`, so it works for
-wall, corner and ceiling) and snaps to 10 cm (half a foot on imperial). A press on the selected rectangle moves it (body) or
+wall, corner and ceiling) and snaps with `_snapCm()`: `SNAPS[metric|imperial][key]`, key from the Snap select in the tools row
+(`coarse`/`normal`/`fine`/`free` = 50/10/5/1 cm or 1 ft/6 in/3 in/1 cm; default `normal`, kept in localStorage `aqara-fp400-zone-card.snap`,
+part of `_gridKey` so the subgrid is rebuilt; no subgrid lines for `free`). A press moving less than 4 px before the first change is still a
+click (`press` in `_softDraw`), so a wobble cannot redraw a zone at a fine snap. A press on the selected rectangle moves it (body) or
 resizes it (edge or corner within 8 px, `_softHit`; `_softCursor` sets `--fp-cursor` on hover); a press anywhere else redraws the selected
 zone from the pressed corner. A click alone on another rectangle selects it (`_endStroke`), otherwise does nothing. The other layers
 draw the rectangles as dashed outlines (`.soft.outline`, included in the `crop` box); `_subgrid` (the snap lines, built in `_buildGrid`)
