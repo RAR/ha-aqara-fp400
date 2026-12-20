@@ -7,6 +7,7 @@ from collections.abc import Callable
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import restore_state
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -76,6 +77,9 @@ def follow_zones(
 
     async def _remove(entity: FP400ZoneEntity) -> None:
         await entity.async_remove(force_remove=True)
+        # A removed restoring entity leaves its last state behind for a re-add; a zone created later
+        # with the same id is a different zone and must not get the deleted one's state back.
+        restore_state.async_get(hass).last_states.pop(entity.entity_id, None)
         registry = er.async_get(hass)
         if entity_id := registry.async_get_entity_id(platform, DOMAIN, entity.unique_id):
             registry.async_remove(entity_id)

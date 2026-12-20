@@ -7,14 +7,14 @@ from datetime import timedelta
 from unittest.mock import MagicMock
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from matter_server.common.models import APICommand, EventType, MatterNodeEvent
 import pytest
-from tests.common import MockConfigEntry, async_fire_time_changed
+from tests.common import MockConfigEntry, async_fire_time_changed, mock_restore_cache
 import voluptuous as vol
 
 from .common import setup_integration_with_node_fixture, trigger_subscription_callback
@@ -31,6 +31,10 @@ ZONE_MASK = bytes(9) + bytes([0xC0]) + bytes(30)
 @pytest.fixture
 async def fp400(hass: HomeAssistant, matter_client: MagicMock, enable_custom_integrations: None):
     """Matter integration with the FP400 fixture + the custom integration."""
+    return await _setup_fp400(hass, matter_client)
+
+
+async def _setup_fp400(hass: HomeAssistant, matter_client: MagicMock):
     node = await setup_integration_with_node_fixture(
         hass,
         "aqara_presence_fp400",
@@ -755,6 +759,63 @@ async def test_zone_motion_sensors_follow_zones(hass: HomeAssistant, matter_clie
     assert hass.states.get(zone1) is None
     assert er.async_get(hass).async_get(zone1) is None
     assert hass.states.get(zone2).state == "unknown"
+
+    # a zone created later with the deleted one's id is a different zone: no last motion carried over
+    await hass.services.async_call(
+        "aqara_fp400_matter",
+        "set_zones",
+        {"device_id": _radar_device(hass), "zones": [{"id": 1, "cells": "4,8-9"}, {"id": 2, "cells": "3-4,6-10"}]},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(zone1).state == "unknown"
+    assert hass.states.get(zone1).attributes["at"] is None
+
+
+async def test_last_motion_restored(
+    hass: HomeAssistant, matter_client: MagicMock, enable_custom_integrations: None
+) -> None:
+    """The last motion sensors show their event from before a restart until a new one arrives (#37)."""
+    last = "sensor.aqara_spatial_multi_sensor_fp400_radar_last_motion"
+    zone1 = "sensor.aqara_spatial_multi_sensor_fp400_radar_zone_1_last_motion"
+    before = dt_util.parse_datetime("2026-12-20T09:00:00+00:00")
+    mock_restore_cache(
+        hass,
+        [
+            State(last, "access", {"zone": 1, "zone_name": None, "at": "2026-12-20T09:00:00+00:00"}),
+            State(zone1, "left", {"zone": 1, "zone_name": None, "at": "2026-12-20T08:00:00+00:00"}),
+        ],
+    )
+    node = await _setup_fp400(hass, matter_client)
+
+    state = hass.states.get(last)
+    assert state.state == "access"
+    assert state.attributes["zone"] == 1
+    assert state.attributes["at"] == before
+    state = hass.states.get(zone1)
+    assert state.state == "left"
+    assert state.attributes["at"] == dt_util.parse_datetime("2026-12-20T08:00:00+00:00")
+
+    node.node_data.attributes["3/291503115/1"] = 1  # zone 1's child endpoint
+    await trigger_subscription_callback(
+        hass, matter_client, EventType.NODE_EVENT, _motion_event(node.node_id, 3, 0), node_id=node.node_id
+    )
+    for entity_id in (last, zone1):
+        state = hass.states.get(entity_id)
+        assert state.state == "enter"
+        assert state.attributes["at"] != before
+        assert state.attributes["zone"] == 1
+
+
+async def test_last_motion_not_restored_from_unknown(
+    hass: HomeAssistant, matter_client: MagicMock, enable_custom_integrations: None
+) -> None:
+    """A sensor that had no event before the restart stays unknown."""
+    last = "sensor.aqara_spatial_multi_sensor_fp400_radar_last_motion"
+    mock_restore_cache(hass, [State(last, "unknown", {"zone": None, "zone_name": None, "at": None})])
+    await _setup_fp400(hass, matter_client)
+    assert hass.states.get(last).state == "unknown"
+    assert hass.states.get(last).attributes["at"] is None
 
 
 async def test_unrecognized_motion_code(
