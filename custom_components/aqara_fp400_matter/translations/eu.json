@@ -1,0 +1,290 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Zonak, xedeen denbora errealeko posizioak eta konfigurazio-komandoak gehitzen ditu Matter integrazioak ezagutzen duen Aqara FP400 bakoitzerako. 1.4.0 bertsioaren aurreko konfigurazio bat badago (aqara_fp400 integrazioa), sarrera honek bere gain hartzen du: haren gailua, entitateak eta zonen izenak sarrera honetara pasatzen dira."
+      }
+    },
+    "abort": {
+      "matter_not_loaded": "Lehenik, Matter integrazioa konfiguratu behar da.",
+      "single_instance_allowed": "Dagoeneko konfiguratuta dago."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "zones": {
+        "name": "Zonak"
+      },
+      "targets": {
+        "name": "Jarraitutako pertsonak"
+      },
+      "target_x": {
+        "name": "Xedea {index} x"
+      },
+      "target_y": {
+        "name": "Xedea {index} y"
+      },
+      "last_motion": {
+        "name": "Azken mugimendua",
+        "state": {
+          "enter": "Sarrera",
+          "left": "Irteera",
+          "left_in": "Sarrera ezkerretik",
+          "right_out": "Irteera eskuinetik",
+          "right_in": "Sarrera eskuinetik",
+          "left_out": "Irteera ezkerretik",
+          "access": "Hurbiltzea",
+          "away": "Urruntzea",
+          "unrecognized": "Ezagutu gabea"
+        }
+      },
+      "activity_state": {
+        "name": "Jarduera-egoera",
+        "state": {
+          "unknown": "Ezezaguna",
+          "active": "Aktibo",
+          "still": "Geldirik"
+        }
+      },
+      "human_count": {
+        "name": "Pertsona kopurua"
+      },
+      "install_status": {
+        "name": "Instalazio-egoera",
+        "state": {
+          "level_facing_up": "Horizontala, gorantz begira",
+          "level_tilted_facing_up": "Horizontala, inklinatuta gorantz begira",
+          "level_reverse_tilted_facing_up": "Horizontala, alderantziz inklinatuta gorantz begira",
+          "side_facing_forward": "Albokoa, aurrera begira",
+          "side_reverse_facing_forward": "Albokoa, alderantziz aurrera begira",
+          "top_facing_down": "Sabaian, behera begira",
+          "tilted_facing_down": "Inklinatuta, behera begira",
+          "reverse_tilted_facing_down": "Alderantziz inklinatuta, behera begira",
+          "invalid": "Baliogabea"
+        }
+      },
+      "install_angle": {
+        "name": "Instalazio-angelua"
+      },
+      "regions": {
+        "name": "Eremuak"
+      },
+      "zone_motion": {
+        "name": "Zona {id}: azken mugimendua",
+        "state": {
+          "enter": "Sarrera",
+          "left": "Irteera",
+          "left_in": "Sarrera ezkerretik",
+          "right_out": "Irteera eskuinetik",
+          "right_in": "Sarrera eskuinetik",
+          "left_out": "Irteera ezkerretik",
+          "access": "Hurbiltzea",
+          "away": "Urruntzea",
+          "unrecognized": "Ezagutu gabea"
+        }
+      }
+    },
+    "switch": {
+      "live_tracking": {
+        "name": "Denbora errealeko jarraipena"
+      }
+    },
+    "button": {
+      "start_learning": {
+        "name": "Hasi ingurunearen ikaskuntza"
+      },
+      "clear_zones": {
+        "name": "Garbitu zonak"
+      }
+    },
+    "select": {
+      "install_mode": {
+        "name": "Instalazio modua",
+        "state": {
+          "unknown": "Ezezaguna",
+          "side_mount": "Alboko muntaketa",
+          "top_mount": "Sabaiko muntaketa"
+        }
+      },
+      "side_install": {
+        "name": "Alboko instalazioaren posizioa",
+        "state": {
+          "unknown": "Ezezaguna",
+          "wall": "Horma",
+          "left_corner": "Ezkerreko izkina",
+          "right_corner": "Eskuineko izkina"
+        }
+      },
+      "coordinate_reverse": {
+        "name": "Koordenatuen alderantzikatzea",
+        "state": {
+          "disabled": "Desgaituta",
+          "enabled": "Gaituta",
+          "auto": "Automatikoa"
+        }
+      },
+      "detection_direction": {
+        "name": "Detekzio-norabidea",
+        "state": {
+          "omnidirectional": "Norabide guztietakoa",
+          "left_right": "Ezkerra/eskuina"
+        }
+      },
+      "proximity_distance_level": {
+        "name": "Hurbiltasun-distantziaren maila",
+        "state": {
+          "far": "Urrun",
+          "medium": "Ertaina",
+          "near": "Hurbil"
+        }
+      }
+    },
+    "number": {
+      "install_height": {
+        "name": "Instalazio-altuera"
+      },
+      "zone_off_delay": {
+        "name": "Zonaren okupazioa desaktibatzeko atzerapena"
+      },
+      "target_hold": {
+        "name": "Xedeari eusteko denbora"
+      }
+    },
+    "binary_sensor": {
+      "zone_occupancy": {
+        "name": "Zona {id}: okupazioa"
+      },
+      "software_zone_occupancy": {
+        "name": "Softwareko {id} zona: okupazioa"
+      }
+    }
+  },
+  "services": {
+    "set_zones": {
+      "name": "Ezarri zonak",
+      "description": "Detekzio-zona guztiak ordezten ditu. Gelaxkak [errenkada, zutabea] dira 20 errenkada x 16 zutabeko saretan (0. errenkada da sentsoretik hurbilen dagoena, eta 8. zutabea, zuzen aurrean dagoena), edo \"errenkadak,zutabeak\" barruti bat, adibidez, \"3-4,6-10\".",
+      "fields": {
+        "device_id": {
+          "name": "Gailua",
+          "description": "FP400 gailua."
+        },
+        "zones": {
+          "name": "Zonak",
+          "description": "Zonen zerrenda: id-a (1-8), gelaxkak, aukerako mota eta aukerako proximity_detection marka."
+        }
+      }
+    },
+    "clear_zones": {
+      "name": "Garbitu zonak",
+      "description": "Zona guztiak kentzen ditu.",
+      "fields": {
+        "device_id": {
+          "name": "Gailua",
+          "description": "FP400 gailua."
+        }
+      }
+    },
+    "subscribe_location": {
+      "name": "Harpidetu kokapen-datuetara",
+      "description": "Xedeen posizioak transmititzen ditu adierazitako denboran; Denbora errealeko jarraipena etengailuak etengabe egiten du hori.",
+      "fields": {
+        "device_id": {
+          "name": "Gailua",
+          "description": "FP400 gailua."
+        },
+        "timeout": {
+          "name": "Iraupena",
+          "description": "Segundoak, gehienez 3600."
+        }
+      }
+    },
+    "start_learning": {
+      "name": "Hasi ingurunearen ikaskuntza",
+      "description": "Espazioaren ingurunearen AA bidezko ikaskuntza abiarazten du (ertzen eta interferentzien ezagutza).",
+      "fields": {
+        "device_id": {
+          "name": "Gailua",
+          "description": "FP400 gailua."
+        }
+      }
+    },
+    "set_region": {
+      "name": "Ezarri eremua",
+      "description": "Sarrera/irteera, interferentzia edo zaintza eremu bat esleitzen dio sareko gelaxka multzo bati.",
+      "fields": {
+        "device_id": {
+          "name": "Gailua",
+          "description": "Konfiguratu beharreko FP400 gailua."
+        },
+        "region": {
+          "name": "Eremua",
+          "description": "Ezarri beharreko eremua."
+        },
+        "cells": {
+          "name": "Gelaxkak",
+          "description": "Gelaxkak [[errenkada, zutabea], ...] gisa edo \"errenkadak,zutabeak\" barruti gisa, adibidez, \"3-6,4-8\"."
+        }
+      }
+    },
+    "clear_region": {
+      "name": "Garbitu eremua",
+      "description": "Sarrera/irteera, interferentzia edo zaintza eremu bat garbitzen du.",
+      "fields": {
+        "device_id": {
+          "name": "Gailua",
+          "description": "Konfiguratu beharreko FP400 gailua."
+        },
+        "region": {
+          "name": "Eremua",
+          "description": "Garbitu beharreko eremua."
+        }
+      }
+    },
+    "remove_target": {
+      "name": "Ahaztu jarraitutako xede bat",
+      "description": "Sentsoreak jarraitutako xede bat bazter dezan eragiten du, adib., haizagailu edo gortina batek sortutako mamu bat. Benetako pertsona bat segundo gutxiren buruan detektatzen da berriro.",
+      "fields": {
+        "device_id": {
+          "name": "Gailua",
+          "description": "FP400 gailua."
+        },
+        "target_id": {
+          "name": "Xedea",
+          "description": "Xedearen id-a, Jarraitutako pertsonak sentsoreak erakusten duen bezala."
+        }
+      }
+    },
+    "set_zone_name": {
+      "name": "Eman izena zona bati",
+      "description": "Izen bat ematen dio detekzio-zona bati. Home Assistantek gordetzen ditu izenak (sentsoreak ez du izenik), eta zonen sentsorean, zona bakoitzeko azken mugimenduaren sentsoreetan eta zonen txartelean agertzen dira. Izen huts batek izena kentzen du.",
+      "fields": {
+        "device_id": {
+          "name": "Gailua",
+          "description": "FP400 gailua."
+        },
+        "zone_id": {
+          "name": "Zona",
+          "description": "Zonaren id-a (1-8)."
+        },
+        "name": {
+          "name": "Izena",
+          "description": "Izena; utzi hutsik ezabatzeko."
+        }
+      }
+    },
+    "set_software_zones": {
+      "name": "Ezarri softwareko zonak",
+      "description": "Softwareko zonak ordezten ditu: sentsorearen x/y koordenatu-sistemako laukizuzenak cm-tan, Home Assistantek jarraitutako posizioekin alderatzen dituenak. Zona bakoitzak okupazio-sentsore bat du. Denbora errealeko jarraipena behar dute, eta Home Assistanten gordetzen dira, ez gailuan. Zonen txartelak Software geruzan marrazten ditu.",
+      "fields": {
+        "device_id": {
+          "name": "Gailua",
+          "description": "FP400 gailua."
+        },
+        "zones": {
+          "name": "Zonak",
+          "description": "Zerrenda osoa. Elementu bakoitzak id (1-16), x0, y0, x1, y1 ditu cm-tan, eta, aukeran, name, off_delay segundotan (lehenespenez, zonen okupazioa desaktibatzeko atzerapen partekatua) eta targets: people (lehenespenez, pertsona edo haurra) edo all (jarraitutako xede guztiak). Zerrenda huts batek zona guztiak kentzen ditu."
+        }
+      }
+    }
+  }
+}
