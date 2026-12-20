@@ -578,6 +578,9 @@ class FP400Node:
             self.zone_occupied.pop(zone_id)
             self.zone_event_presence.pop(zone_id, None)
             changed = True
+        for zone_id in [z for z in self.zone_motion if z not in zone_ids]:
+            # A zone created later with the same id is a different zone: it starts without a last motion.
+            del self.zone_motion[zone_id]
         room_occupied = self._room_occupied
         presence = []
         for zone in self.zones:

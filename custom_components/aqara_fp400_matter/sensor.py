@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import DEGREE, EntityCategory, UnitOfLength
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import SIGNAL_NEW_NODE, FP400ConfigEntry
 from .const import (
@@ -159,49 +161,87 @@ class TargetAxisSensor(FP400Entity, SensorEntity):
         return getattr(self.fp.targets[self._index], self._axis)
 
 
-class LastMotionSensor(FP400Entity, SensorEntity):
-    """Last MotionDetected event (enter/left/access/away/...)."""
+def _restored_motion(last: State | None) -> tuple[str, int | None, datetime | None] | None:
+    """The event, zone and time a last-motion sensor showed before a restart, if it showed an event."""
+    if last is None or last.state not in MOTION_OPTIONS:
+        return None
+    zone, at = last.attributes.get("zone"), last.attributes.get("at")
+    return (
+        last.state,
+        zone if isinstance(zone, int) else None,
+        dt_util.parse_datetime(at) if isinstance(at, str) else None,
+    )
+
+
+class LastMotionSensor(FP400Entity, RestoreSensor):
+    """Last MotionDetected event (enter/left/access/away/...).
+
+    The event from before a restart is shown until the device reports a new one: the stream has no
+    replay, and a quiet room would otherwise stay unknown for hours.
+    """
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = MOTION_OPTIONS
     _attr_icon = "mdi:motion-sensor"
+    _restored: tuple[str, int | None, datetime | None] | None = None
 
     def __init__(self, fp: FP400Node) -> None:
         super().__init__(fp, "last_motion")
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._restored = _restored_motion(await self.async_get_last_state())
+
+    def _motion(self) -> tuple[str | None, int | None, datetime | None]:
+        if self.fp.last_motion is None and self._restored is not None:
+            return self._restored
+        return self.fp.last_motion, self.fp.last_motion_zone, self.fp.last_motion_at
+
     @property
     def native_value(self) -> str | None:
-        return self.fp.last_motion
+        return self._motion()[0]
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        zone = self.fp.last_motion_zone
+        _, zone, at = self._motion()
         return {
             "zone": zone,
             "zone_name": None if zone is None else self.fp.zone_name(zone),
-            "at": self.fp.last_motion_at,
+            "at": at,
         }
 
 
-class ZoneMotionSensor(FP400ZoneEntity, SensorEntity):
-    """Last MotionDetected event of one zone (its child endpoint reports enter/left/... too)."""
+class ZoneMotionSensor(FP400ZoneEntity, RestoreSensor):
+    """Last MotionDetected event of one zone (its child endpoint reports enter/left/... too).
+
+    Like the device's sensor, it keeps the event from before a restart until the zone reports a new one.
+    """
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = MOTION_OPTIONS
     _attr_icon = "mdi:motion-sensor"
+    _restored: tuple[str, datetime | None] | None = None
 
     def __init__(self, fp: FP400Node, zone_id: int) -> None:
         super().__init__(fp, zone_id, "last_motion")
         self._attr_translation_key = "zone_motion"
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (restored := _restored_motion(await self.async_get_last_state())) is not None:
+            self._restored = (restored[0], restored[2])
+
+    def _motion(self) -> tuple[str, datetime | None] | None:
+        return self.fp.zone_motion.get(self.zone_id, self._restored)
+
     @property
     def native_value(self) -> str | None:
-        motion = self.fp.zone_motion.get(self.zone_id)
+        motion = self._motion()
         return None if motion is None else motion[0]
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        motion = self.fp.zone_motion.get(self.zone_id)
+        motion = self._motion()
         return {
             "zone": self.zone_id,
             "zone_name": self.fp.zone_name(self.zone_id),
