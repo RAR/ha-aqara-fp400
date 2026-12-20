@@ -1,0 +1,290 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Añade zonas, posiciones de objetivos en tiempo real y comandos de configuración para cada Aqara FP400 que conozca la integración Matter. Si existe una configuración anterior a la 1.4.0 (integración aqara_fp400), esta entrada la asume: su dispositivo, sus entidades y los nombres de sus zonas pasan a esta entrada."
+      }
+    },
+    "abort": {
+      "matter_not_loaded": "Primero hay que configurar la integración Matter.",
+      "single_instance_allowed": "Ya está configurado."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "zones": {
+        "name": "Zonas"
+      },
+      "targets": {
+        "name": "Personas en seguimiento"
+      },
+      "target_x": {
+        "name": "Objetivo {index} x"
+      },
+      "target_y": {
+        "name": "Objetivo {index} y"
+      },
+      "last_motion": {
+        "name": "Último movimiento",
+        "state": {
+          "enter": "Entrada",
+          "left": "Salida",
+          "left_in": "Entrada por la izquierda",
+          "right_out": "Salida por la derecha",
+          "right_in": "Entrada por la derecha",
+          "left_out": "Salida por la izquierda",
+          "access": "Acercamiento",
+          "away": "Alejamiento",
+          "unrecognized": "No reconocido"
+        }
+      },
+      "activity_state": {
+        "name": "Estado de actividad",
+        "state": {
+          "unknown": "Desconocido",
+          "active": "Activo",
+          "still": "Inmóvil"
+        }
+      },
+      "human_count": {
+        "name": "Número de personas"
+      },
+      "install_status": {
+        "name": "Estado de instalación",
+        "state": {
+          "level_facing_up": "Horizontal, hacia arriba",
+          "level_tilted_facing_up": "Horizontal, inclinado hacia arriba",
+          "level_reverse_tilted_facing_up": "Horizontal, inclinado al revés hacia arriba",
+          "side_facing_forward": "Lateral, hacia delante",
+          "side_reverse_facing_forward": "Lateral, invertido hacia delante",
+          "top_facing_down": "Techo, hacia abajo",
+          "tilted_facing_down": "Inclinado, hacia abajo",
+          "reverse_tilted_facing_down": "Inclinado al revés, hacia abajo",
+          "invalid": "No válido"
+        }
+      },
+      "install_angle": {
+        "name": "Ángulo de instalación"
+      },
+      "regions": {
+        "name": "Regiones"
+      },
+      "zone_motion": {
+        "name": "Último movimiento de la zona {id}",
+        "state": {
+          "enter": "Entrada",
+          "left": "Salida",
+          "left_in": "Entrada por la izquierda",
+          "right_out": "Salida por la derecha",
+          "right_in": "Entrada por la derecha",
+          "left_out": "Salida por la izquierda",
+          "access": "Acercamiento",
+          "away": "Alejamiento",
+          "unrecognized": "No reconocido"
+        }
+      }
+    },
+    "switch": {
+      "live_tracking": {
+        "name": "Seguimiento en tiempo real"
+      }
+    },
+    "button": {
+      "start_learning": {
+        "name": "Iniciar aprendizaje del entorno"
+      },
+      "clear_zones": {
+        "name": "Borrar zonas"
+      }
+    },
+    "select": {
+      "install_mode": {
+        "name": "Modo de instalación",
+        "state": {
+          "unknown": "Desconocido",
+          "side_mount": "Montaje lateral",
+          "top_mount": "Montaje en techo"
+        }
+      },
+      "side_install": {
+        "name": "Posición de instalación lateral",
+        "state": {
+          "unknown": "Desconocido",
+          "wall": "Pared",
+          "left_corner": "Esquina izquierda",
+          "right_corner": "Esquina derecha"
+        }
+      },
+      "coordinate_reverse": {
+        "name": "Inversión de coordenadas",
+        "state": {
+          "disabled": "Desactivado",
+          "enabled": "Activado",
+          "auto": "Automático"
+        }
+      },
+      "detection_direction": {
+        "name": "Dirección de detección",
+        "state": {
+          "omnidirectional": "Omnidireccional",
+          "left_right": "Izquierda/derecha"
+        }
+      },
+      "proximity_distance_level": {
+        "name": "Nivel de distancia de proximidad",
+        "state": {
+          "far": "Lejos",
+          "medium": "Medio",
+          "near": "Cerca"
+        }
+      }
+    },
+    "number": {
+      "install_height": {
+        "name": "Altura de instalación"
+      },
+      "zone_off_delay": {
+        "name": "Retardo de desocupación de zona"
+      },
+      "target_hold": {
+        "name": "Tiempo de retención del objetivo"
+      }
+    },
+    "binary_sensor": {
+      "zone_occupancy": {
+        "name": "Ocupación de la zona {id}"
+      },
+      "software_zone_occupancy": {
+        "name": "Ocupación de la zona de software {id}"
+      }
+    }
+  },
+  "services": {
+    "set_zones": {
+      "name": "Establecer zonas",
+      "description": "Sustituye todas las zonas de detección. Las celdas son [fila, columna] en la cuadrícula de 20 filas x 16 columnas (la fila 0 es la más cercana al sensor y la columna 8, la que queda justo enfrente) o un rango \"filas,columnas\" como \"3-4,6-10\".",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "El FP400."
+        },
+        "zones": {
+          "name": "Zonas",
+          "description": "Lista de zonas con id (1-8), celdas, tipo opcional e indicador proximity_detection opcional."
+        }
+      }
+    },
+    "clear_zones": {
+      "name": "Borrar zonas",
+      "description": "Elimina todas las zonas.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "El FP400."
+        }
+      }
+    },
+    "subscribe_location": {
+      "name": "Suscribirse a los datos de ubicación",
+      "description": "Transmite las posiciones de los objetivos durante el tiempo indicado; el interruptor Seguimiento en tiempo real lo hace de forma continua.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "El FP400."
+        },
+        "timeout": {
+          "name": "Duración",
+          "description": "Segundos, hasta 3600."
+        }
+      }
+    },
+    "start_learning": {
+      "name": "Iniciar aprendizaje del entorno",
+      "description": "Inicia el aprendizaje del entorno del espacio mediante IA (reconocimiento de bordes e interferencias).",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "El FP400."
+        }
+      }
+    },
+    "set_region": {
+      "name": "Establecer región",
+      "description": "Asigna una región de entrada/salida, de interferencias o de vigilancia a un conjunto de celdas de la cuadrícula.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "El FP400 que se va a configurar."
+        },
+        "region": {
+          "name": "Región",
+          "description": "Región que se va a establecer."
+        },
+        "cells": {
+          "name": "Celdas",
+          "description": "Celdas como [[fila, col], ...] o un rango \"filas,columnas\" como \"3-6,4-8\"."
+        }
+      }
+    },
+    "clear_region": {
+      "name": "Borrar región",
+      "description": "Borra una región de entrada/salida, de interferencias o de vigilancia.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "El FP400 que se va a configurar."
+        },
+        "region": {
+          "name": "Región",
+          "description": "Región que se va a borrar."
+        }
+      }
+    },
+    "remove_target": {
+      "name": "Olvidar un objetivo en seguimiento",
+      "description": "Hace que el sensor descarte un objetivo en seguimiento, p. ej., un fantasma causado por un ventilador o una cortina. Una persona real vuelve a detectarse en pocos segundos.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "El FP400."
+        },
+        "target_id": {
+          "name": "Objetivo",
+          "description": "El id del objetivo, tal como lo muestra el sensor Personas en seguimiento."
+        }
+      }
+    },
+    "set_zone_name": {
+      "name": "Poner nombre a una zona",
+      "description": "Asigna un nombre a una zona de detección. Home Assistant guarda los nombres (el sensor no tiene ninguno) y se muestran en el sensor de zonas, en los sensores de último movimiento de cada zona y en la tarjeta de zonas. Un nombre vacío lo elimina.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "El FP400."
+        },
+        "zone_id": {
+          "name": "Zona",
+          "description": "Id de la zona (1-8)."
+        },
+        "name": {
+          "name": "Nombre",
+          "description": "El nombre; déjalo vacío para borrarlo."
+        }
+      }
+    },
+    "set_software_zones": {
+      "name": "Establecer zonas de software",
+      "description": "Sustituye las zonas de software: rectángulos en cm en el sistema de coordenadas x/y del sensor que Home Assistant compara con las posiciones en seguimiento. Cada zona tiene un sensor de ocupación. Requieren seguimiento en tiempo real y se guardan en Home Assistant, no en el dispositivo. La tarjeta de zonas las dibuja en su capa Software.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "El FP400."
+        },
+        "zones": {
+          "name": "Zonas",
+          "description": "La lista completa. Cada elemento contiene id (1-16), x0, y0, x1, y1 en cm y, opcionalmente, name, off_delay en segundos (por defecto, el retardo de desocupación de zona compartido) y targets: people (por defecto, persona o niño) o all (todos los objetivos en seguimiento). Una lista vacía elimina todas las zonas."
+        }
+      }
+    }
+  }
+}
