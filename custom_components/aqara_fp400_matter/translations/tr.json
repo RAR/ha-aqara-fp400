@@ -1,0 +1,290 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Matter entegrasyonunun bildiği her Aqara FP400 için bölgeler, canlı hedef konumları ve kurulum komutları ekler. 1.4.0 öncesindeki bir kurulum (aqara_fp400 entegrasyonu) devralınır: cihazı, varlıkları ve bölge adları bu girdiye taşınır."
+      }
+    },
+    "abort": {
+      "matter_not_loaded": "Önce Matter entegrasyonunun kurulmuş olması gerekir.",
+      "single_instance_allowed": "Zaten yapılandırılmış."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "zones": {
+        "name": "Bölgeler"
+      },
+      "targets": {
+        "name": "İzlenen kişiler"
+      },
+      "target_x": {
+        "name": "Hedef {index} x"
+      },
+      "target_y": {
+        "name": "Hedef {index} y"
+      },
+      "last_motion": {
+        "name": "Son hareket",
+        "state": {
+          "enter": "Giriş",
+          "left": "Sol",
+          "left_in": "Soldan giriş",
+          "right_out": "Sağdan çıkış",
+          "right_in": "Sağdan giriş",
+          "left_out": "Soldan çıkış",
+          "access": "Erişim",
+          "away": "Uzaklaştı",
+          "unrecognized": "Tanınmadı"
+        }
+      },
+      "activity_state": {
+        "name": "Etkinlik durumu",
+        "state": {
+          "unknown": "Bilinmiyor",
+          "active": "Etkin",
+          "still": "Hareketsiz"
+        }
+      },
+      "human_count": {
+        "name": "Kişi sayısı"
+      },
+      "install_status": {
+        "name": "Kurulum durumu",
+        "state": {
+          "level_facing_up": "Düz, yukarı bakıyor",
+          "level_tilted_facing_up": "Düz, eğik yukarı bakıyor",
+          "level_reverse_tilted_facing_up": "Düz, ters eğik yukarı bakıyor",
+          "side_facing_forward": "Yan, öne bakıyor",
+          "side_reverse_facing_forward": "Yan, ters öne bakıyor",
+          "top_facing_down": "Üst, aşağı bakıyor",
+          "tilted_facing_down": "Eğik, aşağı bakıyor",
+          "reverse_tilted_facing_down": "Ters eğik, aşağı bakıyor",
+          "invalid": "Geçersiz"
+        }
+      },
+      "install_angle": {
+        "name": "Kurulum açısı"
+      },
+      "regions": {
+        "name": "Alanlar"
+      },
+      "zone_motion": {
+        "name": "Bölge {id} son hareket",
+        "state": {
+          "enter": "Giriş",
+          "left": "Sol",
+          "left_in": "Soldan giriş",
+          "right_out": "Sağdan çıkış",
+          "right_in": "Sağdan giriş",
+          "left_out": "Soldan çıkış",
+          "access": "Erişim",
+          "away": "Uzaklaştı",
+          "unrecognized": "Tanınmadı"
+        }
+      }
+    },
+    "switch": {
+      "live_tracking": {
+        "name": "Canlı izleme"
+      }
+    },
+    "button": {
+      "start_learning": {
+        "name": "Arka plan öğrenmeyi başlat"
+      },
+      "clear_zones": {
+        "name": "Bölgeleri temizle"
+      }
+    },
+    "select": {
+      "install_mode": {
+        "name": "Kurulum modu",
+        "state": {
+          "unknown": "Bilinmiyor",
+          "side_mount": "Yan montaj",
+          "top_mount": "Üst montaj"
+        }
+      },
+      "side_install": {
+        "name": "Yan kurulum konumu",
+        "state": {
+          "unknown": "Bilinmiyor",
+          "wall": "Duvar",
+          "left_corner": "Sol köşe",
+          "right_corner": "Sağ köşe"
+        }
+      },
+      "coordinate_reverse": {
+        "name": "Koordinat ters çevirme",
+        "state": {
+          "disabled": "Devre dışı",
+          "enabled": "Etkin",
+          "auto": "Otomatik"
+        }
+      },
+      "detection_direction": {
+        "name": "Algılama yönü",
+        "state": {
+          "omnidirectional": "Çok yönlü",
+          "left_right": "Sol/sağ"
+        }
+      },
+      "proximity_distance_level": {
+        "name": "Yakınlık mesafe düzeyi",
+        "state": {
+          "far": "Uzak",
+          "medium": "Orta",
+          "near": "Yakın"
+        }
+      }
+    },
+    "number": {
+      "install_height": {
+        "name": "Kurulum yüksekliği"
+      },
+      "zone_off_delay": {
+        "name": "Bölge doluluk kapanma gecikmesi"
+      },
+      "target_hold": {
+        "name": "Hedef tutma süresi"
+      }
+    },
+    "binary_sensor": {
+      "zone_occupancy": {
+        "name": "Bölge {id} doluluk"
+      },
+      "software_zone_occupancy": {
+        "name": "Yazılım bölgesi {id} doluluk"
+      }
+    }
+  },
+  "services": {
+    "set_zones": {
+      "name": "Bölgeleri ayarla",
+      "description": "Tüm algılama bölgelerini değiştirir. Hücreler 20 satır x 16 sütunluk ızgarada [satır, sütun] biçiminde (satır 0 sensöre en yakın, sütun 8 tam karşı) veya \"3-4,6-10\" gibi \"satırlar,sütunlar\" aralığı olarak belirtilir.",
+      "fields": {
+        "device_id": {
+          "name": "Cihaz",
+          "description": "FP400 cihazı."
+        },
+        "zones": {
+          "name": "Bölgeler",
+          "description": "id (1-8), cells, isteğe bağlı type ve isteğe bağlı proximity_detection bayrağı içeren bölgelerin listesi."
+        }
+      }
+    },
+    "clear_zones": {
+      "name": "Bölgeleri temizle",
+      "description": "Tüm bölgeleri kaldırır.",
+      "fields": {
+        "device_id": {
+          "name": "Cihaz",
+          "description": "FP400 cihazı."
+        }
+      }
+    },
+    "subscribe_location": {
+      "name": "Konum verisine abone ol",
+      "description": "Belirtilen süre boyunca hedef konumlarını aktarır; Canlı izleme anahtarı bunu sürekli yapar.",
+      "fields": {
+        "device_id": {
+          "name": "Cihaz",
+          "description": "FP400 cihazı."
+        },
+        "timeout": {
+          "name": "Süre",
+          "description": "Saniye cinsinden, en fazla 3600."
+        }
+      }
+    },
+    "start_learning": {
+      "name": "Arka plan öğrenmeyi başlat",
+      "description": "Yapay zekâ alan arka plan öğrenmesini başlatır (kenar ve parazit tanıma).",
+      "fields": {
+        "device_id": {
+          "name": "Cihaz",
+          "description": "FP400 cihazı."
+        }
+      }
+    },
+    "set_region": {
+      "name": "Alanı ayarla",
+      "description": "Bir giriş/çıkış, parazit veya izleme alanını bir ızgara hücre kümesine ayarlar.",
+      "fields": {
+        "device_id": {
+          "name": "Cihaz",
+          "description": "Yapılandırılacak FP400."
+        },
+        "region": {
+          "name": "Alan",
+          "description": "Ayarlanacak alan."
+        },
+        "cells": {
+          "name": "Hücreler",
+          "description": "[[satır, sütun], ...] olarak hücreler veya \"3-6,4-8\" gibi bir \"satırlar,sütunlar\" aralığı."
+        }
+      }
+    },
+    "clear_region": {
+      "name": "Alanı temizle",
+      "description": "Bir giriş/çıkış, parazit veya izleme alanını temizler.",
+      "fields": {
+        "device_id": {
+          "name": "Cihaz",
+          "description": "Yapılandırılacak FP400."
+        },
+        "region": {
+          "name": "Alan",
+          "description": "Temizlenecek alan."
+        }
+      }
+    },
+    "remove_target": {
+      "name": "İzlenen hedefi unut",
+      "description": "Sensörün izlenen tek bir hedefi (ör. vantilatör veya perdeden kaynaklanan hayalet hedef) bırakmasını sağlar. Gerçek bir kişi saniyeler içinde yeniden algılanır.",
+      "fields": {
+        "device_id": {
+          "name": "Cihaz",
+          "description": "FP400 cihazı."
+        },
+        "target_id": {
+          "name": "Hedef",
+          "description": "İzlenen kişiler sensöründe gösterilen hedefin kimliği."
+        }
+      }
+    },
+    "set_zone_name": {
+      "name": "Bölgeyi adlandır",
+      "description": "Bir algılama bölgesine ad verir. Adlar Home Assistant tarafından saklanır (sensörde ad yoktur) ve bölgeler sensöründe, bölge başına son hareket sensörlerinde ve bölge kartında görünür. Boş ad mevcut adı kaldırır.",
+      "fields": {
+        "device_id": {
+          "name": "Cihaz",
+          "description": "FP400 cihazı."
+        },
+        "zone_id": {
+          "name": "Bölge",
+          "description": "Bölge kimliği (1-8)."
+        },
+        "name": {
+          "name": "Ad",
+          "description": "Ad; temizlemek için boş bırakın."
+        }
+      }
+    },
+    "set_software_zones": {
+      "name": "Yazılım bölgelerini ayarla",
+      "description": "Yazılım bölgelerini değiştirir: sensörün kendi x/y ekseninde cm cinsinden dikdörtgenlerdir ve Home Assistant bunları izlenen konumlarla eşleştirir. Her biri bir doluluk sensörü alır. Canlı izleme gerektirir ve cihazda değil Home Assistant'ta saklanır. Bölge kartı bunları Yazılım katmanında çizer.",
+      "fields": {
+        "device_id": {
+          "name": "Cihaz",
+          "description": "FP400 cihazı."
+        },
+        "zones": {
+          "name": "Bölgeler",
+          "description": "Tam liste. Her öğe id (1-16), cm cinsinden x0, y0, x1, y1 ve isteğe bağlı name, saniye cinsinden isteğe bağlı off_delay (varsayılan: paylaşılan bölge doluluk kapanma gecikmesi) ile isteğe bağlı targets, people (varsayılan: kişi veya çocuk) veya all (izlenen her hedef) içerir; boş liste tümünü kaldırır."
+        }
+      }
+    }
+  }
+}
