@@ -28,12 +28,12 @@
         "name": "Son hareket",
         "state": {
           "enter": "Giriş",
-          "left": "Sol",
+          "left": "Çıkış",
           "left_in": "Soldan giriş",
           "right_out": "Sağdan çıkış",
           "right_in": "Sağdan giriş",
           "left_out": "Soldan çıkış",
-          "access": "Erişim",
+          "access": "Yaklaştı",
           "away": "Uzaklaştı",
           "unrecognized": "Tanınmadı"
         }
@@ -42,7 +42,7 @@
         "name": "Etkinlik durumu",
         "state": {
           "unknown": "Bilinmiyor",
-          "active": "Etkin",
+          "active": "Hareketli",
           "still": "Hareketsiz"
         }
       },
@@ -57,7 +57,7 @@
           "level_reverse_tilted_facing_up": "Düz, ters eğik yukarı bakıyor",
           "side_facing_forward": "Yan, öne bakıyor",
           "side_reverse_facing_forward": "Yan, ters öne bakıyor",
-          "top_facing_down": "Üst, aşağı bakıyor",
+          "top_facing_down": "Tavan, aşağı bakıyor",
           "tilted_facing_down": "Eğik, aşağı bakıyor",
           "reverse_tilted_facing_down": "Ters eğik, aşağı bakıyor",
           "invalid": "Geçersiz"
@@ -73,12 +73,12 @@
         "name": "Bölge {id} son hareket",
         "state": {
           "enter": "Giriş",
-          "left": "Sol",
+          "left": "Çıkış",
           "left_in": "Soldan giriş",
           "right_out": "Sağdan çıkış",
           "right_in": "Sağdan giriş",
           "left_out": "Soldan çıkış",
-          "access": "Erişim",
+          "access": "Yaklaştı",
           "away": "Uzaklaştı",
           "unrecognized": "Tanınmadı"
         }
@@ -103,7 +103,7 @@
         "state": {
           "unknown": "Bilinmiyor",
           "side_mount": "Yan montaj",
-          "top_mount": "Üst montaj"
+          "top_mount": "Tavan montajı"
         }
       },
       "side_install": {
