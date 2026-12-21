@@ -37,6 +37,14 @@ const STRINGS = {
     "target.air_purifier": "Air purifier", "target.child": "Child",
     tip: "{label} · {dist} from the sensor", tip_in: " · in {zones}",
   },
+  nl: {
+    "people.zero": "Niemand", "people.one": "1 persoon", "people.other": "{n} personen", others: " + {n} overig",
+    live_off: "Live volgen staat uit", enable: "Inschakelen", zone: "Zone {id}", not_found: "FP400-zonesensor niet gevonden",
+    "target.person": "Persoon", "target.not_person": "Geen persoon", "target.fan": "Ventilator", "target.pet": "Huisdier",
+    "target.curtain": "Gordijn", "target.green_plants": "Plant", "target.sweeper": "Robotstofzuiger",
+    "target.air_purifier": "Luchtreiniger", "target.child": "Kind",
+    tip: "{label} · {dist} van de sensor", tip_in: " · in {zones}",
+  },
   de: {
     "people.zero": "Niemand", "people.one": "1 Person", "people.other": "{n} Personen", others: " + {n} weitere",
     live_off: "Live-Tracking ist aus", enable: "Einschalten", zone: "Zone {id}", not_found: "FP400-Zonensensor nicht gefunden",
@@ -538,7 +546,7 @@ class AqaraFp400RadarCard extends HTMLElement {
     const live = !!tState?.attributes?.live_tracking;
     const persons = targets.filter(isPerson);
 
-    // who is in which zone now; a zone counts as occupied until HOLD_MS after the last person left it
+    // who is in which zone now; with live tracking a zone counts as occupied until HOLD_MS after the last person left it
     const now = Date.now();
     const present = new Set();
     for (const [id, z] of zones) {
@@ -551,13 +559,22 @@ class AqaraFp400RadarCard extends HTMLElement {
       if (list.some((t) => t.x >= z.x0 && t.x <= z.x1 && t.y >= z.y0 && t.y <= z.y1)) present.add(`s${id}`);
     }
     for (const key of present) this._seen.set(key, now);
-    const occupied = new Set();
+    // someone who stayed put (no updates) and then left was there until this update, not only until the last one
+    // that showed them, so the hold runs from now
+    for (const key of this._present || []) if (!present.has(key)) this._seen.set(key, now);
+    this._present = present;
+    // the hold is for live positions; without them the occupancy sensors have their own off delay
+    const hold = live ? HOLD_MS : 0;
+    const occupied = new Set(present);
     let next = Infinity;
     for (const [key, seen] of this._seen) {
-      const left = HOLD_MS - (now - seen);
-      if (left <= 0) continue;
-      occupied.add(key);
-      if (!present.has(key)) next = Math.min(next, left);
+      if (present.has(key)) continue;
+      const left = hold - (now - seen);
+      if (left <= 0) this._seen.delete(key);
+      else {
+        occupied.add(key);
+        next = Math.min(next, left);
+      }
     }
     clearTimeout(this._timer);
     this._timer = next < Infinity ? setTimeout(() => this._render(), next + 50) : null; // frames go out without a state change
