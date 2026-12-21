@@ -211,6 +211,17 @@ you edit them. **Save** writes the change to the device. Tracked people are draw
 outside the monitoring range are shaded; targets the sensor has classified as a fan, pet or other non-person are grey and
 dashed. Turn on the live tracking switch to see people move.
 
+## Radar card
+
+A second, read-only card shows the same picture as the zone card (zones, regions, the sensor, wall, corner or ceiling) with the people in it, like the Aqara app: a blue person symbol at the position the radar reports, and a frame around every zone that is occupied or was occupied within the last 10 seconds. Software zones are drawn too and framed the same way. It has nothing to configure:
+
+```
+type: custom:aqara-fp400-radar-card
+# entity: sensor.<name>_radar_zones   # optional; only needed with more than one FP400
+```
+
+Positions need the *live tracking* switch to be on; the card offers a button for it while it is off. Without live tracking the zone frames follow the per-zone occupancy sensors (with their own off delay) and no person symbol is drawn. The integration registers the card resource itself, like the zone card.
+
 ## Development
 
 Tests run inside a Home Assistant core checkout so they can reuse the Matter test fixtures:

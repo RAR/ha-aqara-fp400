@@ -1,0 +1,597 @@
+/*
+ * Aqara FP400 radar card — the zone card's picture (zones, regions, sensor) plus the people in it, like the
+ * Aqara app: a blue person symbol where the radar sees someone, and a frame around every zone that is occupied
+ * or was occupied within the last 10 seconds. Read-only; there is nothing to configure.
+ *
+ *   type: custom:aqara-fp400-radar-card
+ *   entity: sensor.<device>_zones     # optional; only needed with more than one FP400, found by itself otherwise
+ *
+ * Positions need the integration's live tracking switch to be on (the card offers to turn it on). Without it the
+ * zone frames still work, from the per-zone occupancy sensors, but no person symbol is drawn.
+ * Wall, corner and ceiling mounts follow the device's install mode and side-install setting, like the zone card.
+ */
+
+const AHEAD = 8; // svg x of x = 0 cm; columns grow as x decreases (same as the zone card's AHEAD_COL)
+const CELL_CM = 50;
+const CEILING_ROW0 = 2; // the ceiling view is rows 2..17 of the cell mask
+const CEILING_ROWS = 16;
+const FOOT_CM = 30.48;
+const GUTTER = 1.6; // left gutter (grid units) for the distance labels
+const HOLD_MS = 10000; // a zone stays framed this long after the last person was seen in it
+const PERSON_COLOR = "#4d63f5";
+const SOFT_COLOR = "#795548";
+// Cool hues only, so a zone is never mistaken for the green/red/amber region outlines (same as the zone card).
+const ZONE_COLORS = ["#4f8ef7", "#a35bf7", "#19b5c9", "#e0409a", "#6e6cf0", "#7fb3ff", "#c084fc", "#ff8ad8"];
+const REGION_KEYS = ["entry_exit", "interference", "monitoring"];
+const REGION_META = {
+  entry_exit: { color: "#3bbf6a", dash: "" },
+  interference: { color: "#f75f4f", dash: "" },
+  monitoring: { color: "#f2b600", dash: "0.35 0.25" },
+};
+const STRINGS = {
+  en: {
+    "people.zero": "Nobody", "people.one": "1 person", "people.other": "{n} people", others: " + {n} other",
+    live_off: "Live tracking is off", enable: "Turn on", zone: "Zone {id}", not_found: "FP400 zones sensor not found",
+    "target.person": "Person", "target.not_person": "Not a person", "target.fan": "Fan", "target.pet": "Pet",
+    "target.curtain": "Curtain", "target.green_plants": "Plant", "target.sweeper": "Robot vacuum",
+    "target.air_purifier": "Air purifier", "target.child": "Child",
+    tip: "{label} · {dist} from the sensor", tip_in: " · in {zones}",
+  },
+  de: {
+    "people.zero": "Niemand", "people.one": "1 Person", "people.other": "{n} Personen", others: " + {n} weitere",
+    live_off: "Live-Tracking ist aus", enable: "Einschalten", zone: "Zone {id}", not_found: "FP400-Zonensensor nicht gefunden",
+    "target.person": "Person", "target.not_person": "Keine Person", "target.fan": "Ventilator", "target.pet": "Haustier",
+    "target.curtain": "Vorhang", "target.green_plants": "Pflanze", "target.sweeper": "Saugroboter",
+    "target.air_purifier": "Luftreiniger", "target.child": "Kind",
+    tip: "{label} · {dist} vom Sensor", tip_in: " · in {zones}",
+  },
+};
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const isPerson = (t) => !t.type || t.type === "person" || t.type === "child";
+
+class AqaraFp400RadarCard extends HTMLElement {
+  static getStubConfig() {
+    return {};
+  }
+
+  setConfig(config) {
+    this._config = { entity: config?.entity || null };
+    this._seen = this._seen || new Map(); // zone key -> ms timestamp of the last person seen in it
+    this._map = null;
+    this._sig = null;
+    this._gridKey = null;
+    this._staticSig = null;
+    if (!this.shadowRoot) this._build();
+    if (this._hass) this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._changed(hass)) this._render();
+  }
+
+  getCardSize() {
+    return 8;
+  }
+
+  connectedCallback() {
+    if (this._hass && this._config) this._render();
+  }
+
+  disconnectedCallback() {
+    clearTimeout(this._timer);
+    this._timer = null;
+  }
+
+  // ---------------------------------------------------------------- texts
+
+  _lang() {
+    const lang = String(this._hass?.locale?.language || this._hass?.language || "en").toLowerCase();
+    if (STRINGS[lang]) return lang;
+    return STRINGS[lang.split("-")[0]] ? lang.split("-")[0] : "en";
+  }
+
+  _t(key, vars = {}) {
+    const text = STRINGS[this._lang()][key] ?? STRINGS.en[key] ?? key;
+    return text.replace(/\{(\w+)\}/g, (m, name) => (name in vars ? String(vars[name]) : m));
+  }
+
+  // ---------------------------------------------------------------- entities
+
+  // The Zones sensor (config, else the first sensor that has the zones and max_zones attributes). Everything else
+  // is looked up on the same device, so renamed entity ids and other languages work; derived ids are the fallback.
+  _ids(hass) {
+    let zonesId = this._config.entity;
+    if (!zonesId) {
+      if (this._auto && hass.states[this._auto]) zonesId = this._auto;
+      else {
+        zonesId = Object.keys(hass.states).find((id) => {
+          const a = id.startsWith("sensor.") ? hass.states[id].attributes : null;
+          return a && Array.isArray(a.zones) && a.max_zones !== undefined;
+        });
+        this._auto = zonesId || null;
+      }
+    }
+    const zoneState = zonesId && hass.states[zonesId];
+    const zoneKey = zoneState ? (zoneState.attributes.zones || []).map((z) => z.id).join(",") : "";
+    const old = this._map;
+    if (old && old.zonesId === zonesId && old.entities === hass.entities && old.zoneKey === zoneKey) return old;
+
+    const out = { zonesId, entities: hass.entities, zoneKey, regions: null, targets: null, toggle: null, selects: [], occ: new Map(), watched: [] };
+    this._map = out;
+    if (!zoneState) return out;
+    const base = zonesId.replace(/^sensor\./, "").replace(/_zones$/, "");
+    const dev = hass.entities?.[zonesId]?.device_id;
+    const sibs = dev ? Object.keys(hass.entities).filter((id) => hass.entities[id].device_id === dev) : [];
+    const attrs = (id) => hass.states[id]?.attributes || {};
+    out.regions = sibs.find((id) => id.startsWith("sensor.") && attrs(id).regions && typeof attrs(id).regions === "object") || `sensor.${base}_regions`;
+    out.targets = sibs.find((id) => id.startsWith("sensor.") && Array.isArray(attrs(id).targets)) || `sensor.${base}_tracked_people`;
+    out.toggle = sibs.find((id) => id.startsWith("switch.")) || `switch.${base}_live_tracking`;
+    out.selects = sibs.filter((id) => id.startsWith("select."));
+    if (!out.selects.length) out.selects = [`select.${base}_install_mode`, `select.${base}_side_install_position`];
+    for (const id of sibs) {
+      const a = attrs(id);
+      if (id.startsWith("binary_sensor.") && a.zone != null && !a.rectangle) out.occ.set(Number(a.zone), id);
+    }
+    for (const z of zoneState.attributes.zones || []) {
+      if (!out.occ.has(z.id)) out.occ.set(z.id, `binary_sensor.${base}_zone_${z.id}_occupancy`);
+    }
+    out.watched = [zonesId, out.regions, out.targets, out.toggle, ...out.selects, ...out.occ.values()];
+    return out;
+  }
+
+  // hass changes on every state of the whole system: only draw again when something this card shows changed
+  _changed(hass) {
+    if (!this._config || !this.shadowRoot) return false;
+    const ids = this._ids(hass);
+    if (!ids.zonesId || !hass.states[ids.zonesId]) return true;
+    const sig = ids.watched.map((id) => hass.states[id]);
+    sig.push(hass.locale?.language, hass.language, hass.config?.unit_system?.length);
+    const old = this._sig;
+    this._sig = sig;
+    return !(old && old.length === sig.length && old.every((s, i) => s === sig[i]));
+  }
+
+  _mount(hass, ids) {
+    const states = ids.selects.map((id) => hass.states[id]?.state);
+    if (states.includes("top_mount")) return "ceiling";
+    if (states.includes("left_corner")) return "left_corner";
+    if (states.includes("right_corner")) return "right_corner";
+    return "wall";
+  }
+
+  // ---------------------------------------------------------------- build
+
+  _build() {
+    const root = this.attachShadow({ mode: "open" });
+    this._uid = `fp${Math.random().toString(36).slice(2, 8)}`;
+    root.innerHTML = `
+      <style>
+        :host { display: block; }
+        ha-card { display: block; padding: 16px; }
+        * { box-sizing: border-box; }
+        .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+        .title { font-size: 1.15em; font-weight: 500; line-height: 1.3; }
+        .sub { color: var(--secondary-text-color); font-size: 0.85em; margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+        .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--secondary-text-color); opacity: 0.5; }
+        .live-dot.on { background: #3bbf6a; opacity: 1; box-shadow: 0 0 0 3px rgba(59, 191, 106, 0.25); }
+        button { flex: none; font: inherit; background: var(--primary-color); color: var(--text-primary-color, #fff); border: 0; border-radius: 8px; padding: 6px 14px; min-height: 36px; cursor: pointer; font-size: 0.88em; }
+        button[hidden] { display: none; }
+
+        .grid { position: relative; width: 100%; border-radius: 10px; background: var(--secondary-background-color); overflow: hidden; user-select: none; }
+        svg { width: 100%; height: 100%; display: block; }
+        .cells { fill: none; stroke: var(--divider-color, rgba(127,127,127,0.3)); stroke-width: 0.03; }
+        .gridline { stroke: var(--primary-text-color); stroke-opacity: 0.12; stroke-width: 0.04; }
+        .ahead { stroke: var(--primary-text-color); stroke-opacity: 0.12; stroke-width: 0.04; stroke-dasharray: 0.3 0.3; }
+        .label { fill: var(--secondary-text-color); font-size: 0.55px; font-family: inherit; }
+        .shade { fill: var(--primary-text-color); fill-opacity: 0.07; }
+        .shade.edge { fill-opacity: 0.04; }
+        .zone { fill-opacity: 0.3; }
+        .zone.on { fill-opacity: 0.55; }
+        .frame { fill: none; stroke-width: 0.16; stroke-linecap: square; stroke-linejoin: round; }
+        .region-outline { fill: none; stroke-width: 0.14; stroke-linecap: square; stroke-linejoin: round; }
+        .soft { fill: ${SOFT_COLOR}; fill-opacity: 0.1; stroke: ${SOFT_COLOR}; stroke-width: 0.08; stroke-dasharray: 0.3 0.2; stroke-opacity: 0.75; }
+        .soft.on { fill-opacity: 0.4; stroke-dasharray: none; stroke-opacity: 1; stroke-width: 0.16; }
+        .zone-label { fill: var(--primary-text-color); text-anchor: middle; dominant-baseline: central; pointer-events: none; font-family: inherit; }
+        .zone-label.on { font-weight: 700; }
+        .sensor { fill: var(--primary-text-color); pointer-events: none; }
+        .sensor-halo { fill: var(--primary-text-color); fill-opacity: 0.08; pointer-events: none; }
+        .sensor-ring { fill: none; stroke: var(--secondary-background-color); stroke-width: 0.08; }
+        .person { transition: transform 0.35s linear; }
+        .person .halo { opacity: 1; }
+        .person.still .halo { opacity: 0.45; }
+        .person .disc { fill: ${PERSON_COLOR}; stroke: #fff; stroke-width: 0.07; }
+        .person .glyph { fill: #fff; }
+        .other .dot { fill: var(--secondary-text-color); stroke: var(--card-background-color, #fff); stroke-width: 0.1; stroke-dasharray: 0.12 0.08; }
+      </style>
+      <ha-card>
+        <div class="header">
+          <div>
+            <div class="title"></div>
+            <div class="sub"><span class="live-dot"></span><span class="sub-text"></span></div>
+          </div>
+          <button class="enable" hidden></button>
+        </div>
+        <div class="grid"><svg></svg></div>
+      </ha-card>`;
+    this._svg = root.querySelector("svg");
+    root.querySelector(".enable").addEventListener("click", () => {
+      const id = this._map?.toggle;
+      if (id) this._hass.callService("switch", "turn_on", { entity_id: id });
+    });
+  }
+
+  _el(tag, attrs = {}, cls = "") {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    if (cls) el.setAttribute("class", cls);
+    return el;
+  }
+
+  _visible(r) {
+    return !this._ceiling || (r >= CEILING_ROW0 && r < CEILING_ROW0 + CEILING_ROWS);
+  }
+
+  // svg y of a row's top edge; row 0 is the row next to the sensor, at the top
+  _rowY(r) {
+    return this._ceiling ? r - CEILING_ROW0 : r;
+  }
+
+  // svg y of a distance from the sensor in cm (signed on a ceiling: + runs down the view from the middle)
+  _distY(cm) {
+    return (this._ceiling ? CEILING_ROWS / 2 : 0) + cm / CELL_CM;
+  }
+
+  _fmtDist(cm) {
+    return this._imperial ? `${(cm / FOOT_CM).toFixed(1)} ft` : `${(cm / 100).toFixed(1)} m`;
+  }
+
+  _feetInches(cm) {
+    const inches = Math.round(cm / 2.54);
+    return `${Math.floor(inches / 12)}′${inches % 12}″`;
+  }
+
+  _buildGrid(cols, rows, mount, imperial) {
+    this._cols = cols;
+    this._rows = rows;
+    this._mountMode = mount;
+    this._ceiling = mount === "ceiling";
+    this._imperial = imperial;
+    const viewRows = this._ceiling ? CEILING_ROWS : rows;
+    const svg = this._svg;
+    svg.innerHTML = "";
+    svg.setAttribute("viewBox", `${-GUTTER} 0 ${cols + GUTTER} ${viewRows}`);
+    this.shadowRoot.querySelector(".grid").style.aspectRatio = `${cols + GUTTER} / ${viewRows}`;
+
+    const defs = this._el("defs");
+    const glow = this._el("radialGradient", { id: `${this._uid}-glow` });
+    glow.appendChild(this._el("stop", { offset: "0.35", "stop-color": PERSON_COLOR, "stop-opacity": "0.45" }));
+    glow.appendChild(this._el("stop", { offset: "1", "stop-color": PERSON_COLOR, "stop-opacity": "0" }));
+    defs.appendChild(glow);
+    svg.appendChild(defs);
+
+    // cell lines, then a guide line + distance label every metre (2 rows, so they sit on cell edges)
+    let d = "";
+    for (let c = 0; c <= cols; c++) d += `M${c} 0V${viewRows}`;
+    for (let r = 0; r <= viewRows; r++) d += `M0 ${r}H${cols}`;
+    svg.appendChild(this._el("path", { d }, "cells"));
+    const label = (cm) => (imperial ? this._feetInches(cm) : `${cm / 100} m`);
+    const guide = (cm) => {
+      const y = this._distY(cm);
+      svg.appendChild(this._el("line", { x1: 0, y1: y, x2: cols, y2: y }, "gridline"));
+      const t = this._el("text", { x: -0.25, y: y + 0.2, "text-anchor": "end" }, "label");
+      t.textContent = label(Math.abs(cm));
+      svg.appendChild(t);
+    };
+    if (this._ceiling) {
+      for (let k = 2; k < CEILING_ROWS / 2; k += 2) {
+        guide(k * CELL_CM);
+        guide(-k * CELL_CM);
+      }
+      svg.appendChild(this._el("line", { x1: AHEAD, y1: 0, x2: AHEAD, y2: viewRows }, "ahead"));
+      svg.appendChild(this._el("line", { x1: 0, y1: viewRows / 2, x2: cols, y2: viewRows / 2 }, "ahead"));
+    } else {
+      for (let r = 2; r < rows; r += 2) guide(r * CELL_CM);
+      if (mount === "wall") svg.appendChild(this._el("line", { x1: AHEAD, y1: 0, x2: AHEAD, y2: rows }, "ahead"));
+    }
+
+    this._gShade = svg.appendChild(this._el("g"));
+    this._gZones = svg.appendChild(this._el("g"));
+    this._gRegions = svg.appendChild(this._el("g"));
+    this._gSoft = svg.appendChild(this._el("g"));
+    this._gFrames = svg.appendChild(this._el("g"));
+    this._gLabels = svg.appendChild(this._el("g"));
+    this._gSensor = svg.appendChild(this._el("g"));
+    this._gPeople = svg.appendChild(this._el("g"));
+    this._people = new Map();
+    this._drawSensor(cols, mount);
+  }
+
+  _drawSensor(cols, mount) {
+    const g = this._gSensor;
+    if (mount === "ceiling") {
+      const [cx, cy] = [AHEAD, CEILING_ROWS / 2];
+      g.appendChild(this._el("circle", { cx, cy, r: 1.4 }, "sensor-halo"));
+      g.appendChild(this._el("circle", { cx, cy, r: 0.5 }, "sensor"));
+      g.appendChild(this._el("circle", { cx, cy, r: 0.3 }, "sensor-ring"));
+      g.appendChild(this._el("circle", { cx, cy, r: 0.11, fill: "var(--card-background-color, #fff)" }));
+      return;
+    }
+    const sx = mount === "left_corner" ? 0 : mount === "right_corner" ? cols : AHEAD;
+    g.appendChild(this._el("circle", { cx: sx, cy: 0, r: 1.4 }, "sensor-halo"));
+    const tri = this._el("path", { d: `M ${sx - 0.55} 0 L ${sx} 0.65 L ${sx + 0.55} 0 Z` }, "sensor");
+    if (mount !== "wall") tri.setAttribute("transform", `rotate(${mount === "left_corner" ? -45 : 45} ${sx} 0)`);
+    g.appendChild(tri);
+  }
+
+  // ---------------------------------------------------------------- shapes
+
+  _cellPath(indices) {
+    let d = "";
+    for (const idx of indices) {
+      const r = Math.floor(idx / this._cols);
+      if (this._visible(r)) d += `M${idx % this._cols} ${this._rowY(r)}h1v1h-1z`;
+    }
+    return d;
+  }
+
+  // the perimeter of a set of cells (boundary edges only)
+  _outline(cells) {
+    const [cols, rows] = [this._cols, this._rows];
+    const has = (r, c) => r >= 0 && r < rows && c >= 0 && c < cols && cells.has(r * cols + c);
+    let d = "";
+    for (const idx of cells) {
+      const r = Math.floor(idx / cols);
+      const c = idx % cols;
+      if (!this._visible(r)) continue;
+      const y = this._rowY(r);
+      if (!has(r + 1, c)) d += `M${c} ${y + 1}h1`;
+      if (!has(r - 1, c)) d += `M${c} ${y}h1`;
+      if (!has(r, c - 1)) d += `M${c} ${y}v1`;
+      if (!has(r, c + 1)) d += `M${c + 1} ${y}v1`;
+    }
+    return d;
+  }
+
+  // a zone name, wrapped and shrunk to fit `width` grid units, centred on (cx, cy)
+  _label(cx, cy, width, text, on) {
+    const words = String(text).split(/\s+/).filter(Boolean);
+    if (!words.length) return null;
+    const longest = Math.max(...words.map((w) => w.length));
+    let fs = 0.55;
+    if (longest * 0.55 * fs > width) fs = Math.max(0.32, width / (longest * 0.55));
+    const per = Math.max(1, Math.floor(width / (0.55 * fs)));
+    const lines = [];
+    let cur = "";
+    for (const w of words) {
+      if (cur && cur.length + 1 + w.length > per) {
+        lines.push(cur);
+        cur = w;
+      } else cur = cur ? `${cur} ${w}` : w;
+    }
+    lines.push(cur);
+    const lh = fs * 1.15;
+    const t = this._el("text", { x: cx, y: cy - ((lines.length - 1) * lh) / 2, "font-size": fs }, "zone-label" + (on ? " on" : ""));
+    lines.forEach((line, i) => {
+      const s = this._el("tspan", { x: cx, dy: i ? lh : 0 });
+      s.textContent = line;
+      t.appendChild(s);
+    });
+    return t;
+  }
+
+  // the name placed on the zone cell nearest to the zone's centre, as wide as the zone
+  _cellsLabel(cells, text, on) {
+    const pts = [];
+    let [sx, sy, c0, c1] = [0, 0, this._cols, -1];
+    for (const idx of cells) {
+      const r = Math.floor(idx / this._cols);
+      const c = idx % this._cols;
+      if (!this._visible(r)) continue;
+      pts.push([c + 0.5, this._rowY(r) + 0.5]);
+      sx += c + 0.5;
+      sy += this._rowY(r) + 0.5;
+      c0 = Math.min(c0, c);
+      c1 = Math.max(c1, c);
+    }
+    if (!pts.length) return null;
+    const [mx, my] = [sx / pts.length, sy / pts.length];
+    let best = pts[0];
+    for (const p of pts) if ((p[0] - mx) ** 2 + (p[1] - my) ** 2 < (best[0] - mx) ** 2 + (best[1] - my) ** 2) best = p;
+    return this._label(best[0], best[1], c1 - c0 + 1, text, on);
+  }
+
+  // zones, regions and software zones: redrawn only when they or their occupied state change
+  _drawStatic(zones, regions, soft, occupied) {
+    const [cols, rows] = [this._cols, this._rows];
+    for (const g of [this._gShade, this._gZones, this._gRegions, this._gSoft, this._gFrames, this._gLabels]) g.innerHTML = "";
+
+    if (regions.monitoring.size) {
+      const outside = [];
+      for (let i = 0; i < rows * cols; i++) if (!regions.monitoring.has(i)) outside.push(i);
+      this._gShade.appendChild(this._el("path", { d: this._cellPath(outside) }, "shade"));
+    } else if (this._ceiling) { // the Aqara app shades the outermost columns of the ceiling view as "edge"
+      const edge = [];
+      for (let r = 0; r < rows; r++) edge.push(r * cols, r * cols + cols - 1);
+      this._gShade.appendChild(this._el("path", { d: this._cellPath(edge) }, "shade edge"));
+    }
+
+    for (const [id, z] of zones) {
+      if (!z.cells.size) continue;
+      const color = ZONE_COLORS[(id - 1) % ZONE_COLORS.length];
+      const on = occupied.has(`z${id}`);
+      this._gZones.appendChild(this._el("path", { d: this._cellPath(z.cells), fill: color }, "zone" + (on ? " on" : "")));
+      if (on) this._gFrames.appendChild(this._el("path", { d: this._outline(z.cells), stroke: color }, "frame"));
+      const label = this._cellsLabel(z.cells, z.name || this._t("zone", { id }), on);
+      if (label) this._gLabels.appendChild(label);
+    }
+
+    for (const key of REGION_KEYS) {
+      if (!regions[key].size) continue;
+      const meta = REGION_META[key];
+      const attrs = { d: this._outline(regions[key]), stroke: meta.color };
+      if (meta.dash) attrs["stroke-dasharray"] = meta.dash;
+      this._gRegions.appendChild(this._el("path", attrs, "region-outline"));
+    }
+
+    for (const [id, z] of soft) {
+      const [ya, yb] = [this._distY(z.y0), this._distY(z.y1)];
+      const [x, y, w, h] = [AHEAD - z.x1 / CELL_CM, Math.min(ya, yb), (z.x1 - z.x0) / CELL_CM, Math.abs(yb - ya)];
+      const on = occupied.has(`s${id}`);
+      this._gSoft.appendChild(this._el("rect", { x, y, width: w, height: h }, "soft" + (on ? " on" : "")));
+      const label = this._label(x + w / 2, y + h / 2, w, z.name || "", on);
+      if (label) this._gLabels.appendChild(label);
+    }
+  }
+
+  // ---------------------------------------------------------------- people
+
+  _personEl(kind) {
+    const g = this._el("g", {}, kind === "person" ? "person" : "person other");
+    g._kind = kind;
+    if (kind === "person") {
+      g.appendChild(this._el("circle", { r: 1.25, fill: `url(#${this._uid}-glow)` }, "halo"));
+      g.appendChild(this._el("circle", { r: 0.72 }, "disc"));
+      g.appendChild(this._el("circle", { cx: 0, cy: -0.17, r: 0.17 }, "glyph"));
+      g.appendChild(this._el("path", { d: "M-0.33 0.36C-0.33 0.08 -0.18 0.05 0 0.05C0.18 0.05 0.33 0.08 0.33 0.36Z" }, "glyph"));
+    } else {
+      g.appendChild(this._el("circle", { r: 0.3 }, "dot"));
+    }
+    g.appendChild(this._el("title"));
+    return g;
+  }
+
+  _renderPeople(targets, zones) {
+    const [cols, viewRows] = [this._cols, this._ceiling ? CEILING_ROWS : this._rows];
+    const keep = new Set();
+    for (const t of targets) {
+      const key = String(t.id);
+      keep.add(key);
+      const kind = isPerson(t) ? "person" : "other";
+      let g = this._people.get(key);
+      if (g && g._kind !== kind) {
+        g.remove();
+        g = null;
+      }
+      const cx = Math.min(cols - 0.7, Math.max(0.7, AHEAD - t.x / CELL_CM));
+      const cy = Math.min(viewRows - 0.7, Math.max(0.7, this._distY(t.y)));
+      const fresh = !g;
+      if (fresh) g = this._personEl(kind);
+      g.style.transform = `translate(${cx}px, ${cy}px)`; // set before inserting: a new symbol does not glide in
+      g.classList.toggle("still", t.activity === "still");
+      const label = this._t(STRINGS.en[`target.${t.type}`] ? `target.${t.type}` : "target.person");
+      const inside = (t.zones || []).map((id) => zones.get(id)?.name || this._t("zone", { id }));
+      g.querySelector("title").textContent =
+        this._t("tip", { label, dist: this._fmtDist(Math.hypot(t.x, t.y)) }) + (inside.length ? this._t("tip_in", { zones: inside.join(", ") }) : "");
+      if (fresh) {
+        this._people.set(key, g);
+        this._gPeople.appendChild(g);
+      }
+    }
+    for (const [key, g] of this._people) {
+      if (!keep.has(key)) {
+        g.remove();
+        this._people.delete(key);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- render
+
+  _render() {
+    const hass = this._hass;
+    if (!hass || !this.shadowRoot || !this._config) return;
+    const root = this.shadowRoot;
+    const ids = this._ids(hass);
+    const state = ids.zonesId && hass.states[ids.zonesId];
+    const subText = root.querySelector(".sub-text");
+    const enable = root.querySelector(".enable");
+    if (!state) {
+      root.querySelector(".title").textContent = "FP400";
+      subText.textContent = this._t("not_found");
+      enable.hidden = true;
+      return;
+    }
+    const attrs = state.attributes;
+    const cols = Number(attrs.grid_cols) || 16;
+    const rows = Number(attrs.grid_rows) || 20;
+    const mount = this._mount(hass, ids);
+    const imperial = hass.config?.unit_system?.length === "mi";
+    const gridKey = `${cols}x${rows}:${mount}:${imperial}`;
+    if (gridKey !== this._gridKey) {
+      this._gridKey = gridKey;
+      this._staticSig = null;
+      this._buildGrid(cols, rows, mount, imperial);
+    }
+
+    const zones = new Map();
+    for (const z of attrs.zones || []) zones.set(z.id, { name: z.name || "", cells: new Set((z.cells || []).map(([r, c]) => r * cols + c)) });
+    const soft = new Map();
+    for (const z of attrs.software_zones || []) soft.set(z.id, { name: z.name || "", x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, targets: z.targets || "people" });
+    const regAttr = hass.states[ids.regions]?.attributes?.regions || {};
+    const regions = {};
+    for (const key of REGION_KEYS) regions[key] = new Set((regAttr[key] || []).map(([r, c]) => r * cols + c));
+
+    const tState = hass.states[ids.targets];
+    const targets = tState?.attributes?.targets || [];
+    const live = !!tState?.attributes?.live_tracking;
+    const persons = targets.filter(isPerson);
+
+    // who is in which zone now; a zone counts as occupied until HOLD_MS after the last person left it
+    const now = Date.now();
+    const present = new Set();
+    for (const [id, z] of zones) {
+      const inside = persons.some((t) => (t.zones || []).includes(id) || (Number.isFinite(t.row) && Number.isFinite(t.col) && z.cells.has(t.row * cols + t.col)));
+      // no position stream: the zone's own occupancy sensor is all there is
+      if (inside || (!live && hass.states[ids.occ.get(id)]?.state === "on")) present.add(`z${id}`);
+    }
+    for (const [id, z] of soft) {
+      const list = z.targets === "all" ? targets : persons;
+      if (list.some((t) => t.x >= z.x0 && t.x <= z.x1 && t.y >= z.y0 && t.y <= z.y1)) present.add(`s${id}`);
+    }
+    for (const key of present) this._seen.set(key, now);
+    const occupied = new Set();
+    let next = Infinity;
+    for (const [key, seen] of this._seen) {
+      const left = HOLD_MS - (now - seen);
+      if (left <= 0) continue;
+      occupied.add(key);
+      if (!present.has(key)) next = Math.min(next, left);
+    }
+    clearTimeout(this._timer);
+    this._timer = next < Infinity ? setTimeout(() => this._render(), next + 50) : null; // frames go out without a state change
+
+    const sig = JSON.stringify([
+      gridKey,
+      [...zones].map(([id, z]) => [id, z.name, [...z.cells]]),
+      REGION_KEYS.map((k) => [...regions[k]]),
+      [...soft].map(([id, z]) => [id, z.name, z.x0, z.y0, z.x1, z.y1]),
+      [...occupied].sort(),
+      this._lang(),
+    ]);
+    if (sig !== this._staticSig) {
+      this._staticSig = sig;
+      this._drawStatic(zones, regions, soft, occupied);
+    }
+    this._renderPeople(live ? targets : [], zones);
+
+    root.querySelector(".title").textContent = String(attrs.friendly_name || "").replace(/ (radar )?zones$/i, "") || "FP400";
+    root.querySelector(".live-dot").classList.toggle("on", live);
+    const others = targets.length - persons.length;
+    subText.textContent = live
+      ? this._t(persons.length === 0 ? "people.zero" : persons.length === 1 ? "people.one" : "people.other", { n: persons.length }) + (others ? this._t("others", { n: others }) : "")
+      : this._t("live_off");
+    enable.textContent = this._t("enable");
+    enable.hidden = live || !hass.states[ids.toggle];
+  }
+}
+
+customElements.define("aqara-fp400-radar-card", AqaraFp400RadarCard);
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "aqara-fp400-radar-card",
+  name: "Aqara FP400 radar card",
+  description: "Zones and regions of the FP400 with the people in them, like the Aqara app. Nothing to configure.",
+  preview: false,
+});
