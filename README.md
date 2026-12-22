@@ -213,14 +213,24 @@ dashed. Turn on the live tracking switch to see people move.
 
 ## Radar card
 
-A second, read-only card shows the same picture as the zone card (zones, regions, the sensor, wall, corner or ceiling) with the people in it, like the Aqara app: a blue person symbol at the position the radar reports, and a frame around every zone that is occupied or was occupied within the last 10 seconds. Software zones are drawn too and framed the same way. It has nothing to configure:
+A second, read-only card shows the same picture as the zone card (zones, regions, the sensor, wall, corner or ceiling) with the people in it, like the Aqara app: a blue person symbol at the position the radar reports, and a frame around every zone that is occupied or was occupied within the last 10 seconds. Software zones are drawn too and framed the same way. It works without any configuration, and has a visual editor for the few options it has:
 
-```
+```yaml
 type: custom:aqara-fp400-radar-card
-# entity: sensor.<name>_radar_zones   # optional; only needed with more than one FP400
+entity: sensor.<name>_radar_zones   # optional; only needed with more than one FP400
+zoom: true                          # optional, default off: cut away the part of the grid without zones or regions
+zone_names:                         # optional: other names than the integration's, by zone number
+  1: Armchair
+  2: Table
+software_zone_names:                # optional: the same for software zones
+  1: Shelf
 ```
 
-Positions need the *live tracking* switch to be on; the card offers a button for it while it is off. Without live tracking the zone frames follow the per-zone occupancy sensors (with their own off delay) and no person symbol is drawn. The integration registers the card resource itself, like the zone card.
+`zoom` shows the zones, regions and software zones with a margin, and keeps the sensor in view. The zoomed view is never smaller than 6 x 6 cells.
+
+Positions need the *live tracking* switch to be on; the card offers a button for it while it is off. Without live tracking the zone frames follow the per-zone occupancy sensors (with their own off delay) and no person symbol is drawn. A person the radar loses because they sit still keeps their zone framed for 10 seconds; raise the *target hold* number if that is too short. The integration registers the card resource itself, like the zone card.
+
+Both cards fill in the FP400's Zones sensor when they are added from the card picker.
 
 ## Development
 
