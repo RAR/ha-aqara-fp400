@@ -219,7 +219,7 @@ A second, read-only card shows the same picture as the zone card (zones, regions
 type: custom:aqara-fp400-radar-card
 entity: sensor.<name>_radar_zones   # optional; only needed with more than one FP400
 name: Office                        # optional: the title, see below
-zoom: true                          # optional, default off: cut away the empty part of the grid at the bottom
+zoom: false                         # optional, default on: false shows the whole grid instead of cutting away the empty part at the bottom
 person_count: false                 # optional, default on: the number of people (only while someone is in the room)
 zone_names:                         # optional: other names than the integration's, by zone number
   1: Armchair

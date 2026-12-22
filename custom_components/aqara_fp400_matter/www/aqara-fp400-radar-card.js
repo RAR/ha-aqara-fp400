@@ -798,7 +798,7 @@ class AqaraFp400RadarCardEditor extends HTMLElement {
     const info = (this._info = this._zoneInfo());
     const names = this._config.zone_names || {};
     const softNames = this._config.software_zone_names || {};
-    const data = { entity: this._config.entity || "", name: this._config.name, zoom: this._config.zoom === true, person_count: this._config.person_count !== false };
+    const data = { entity: this._config.entity || "", name: this._config.name, zoom: this._config.zoom !== false, person_count: this._config.person_count !== false };
     for (const z of info.zones) data[`zone_${z.id}`] = names[z.id] ?? "";
     for (const z of info.soft) data[`soft_${z.id}`] = softNames[z.id] ?? "";
     // a new schema re-renders every field: only build one when the zones changed
