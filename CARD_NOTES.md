@@ -39,7 +39,7 @@ Commit + `git push origin main` when happy.
   discover — could be made more obvious.
 - Grid cell borders + region outlines + target dots can get busy; a design pass could calm the visual hierarchy.
 
-Current version: 1.7.4 (design pass 2026-09-21: segmented layer bar, cool-only zone palette, distance labels,
+Current version: 1.8.0 (design pass 2026-09-21: segmented layer bar, cool-only zone palette, distance labels,
 shaded area outside monitoring, selected-zone panel with Name / Proximity on-off / Delete, sync pill, footer Save bar). Commits are on `main` (github.com/RAR/ha-aqara-fp400). Full protocol/verification notes:
 `~/fp400/VERIFY_1196.md`, `~/fp400/NOTES.md`; upstream PR handoff `~/fp400/PR_NOTES.md`.
 
@@ -55,3 +55,12 @@ zone from the pressed corner. A click alone on another rectangle selects it (`_e
 draw the rectangles as dashed outlines (`.soft.outline`, included in the `crop` box); `_subgrid` (the snap lines, built in `_buildGrid`)
 shows on this layer only; `crop` is off on it. Control rebuilds ignore rectangle sizes while the
 pointer is down (buttons must not be replaced under the pointer).
+
+## Radar card (PR #42, KingDando8430)
+`www/aqara-fp400-radar-card.js` (`<aqara-fp400-radar-card>`, editor `<aqara-fp400-radar-card-editor>` on `ha-form`): read-only view of the
+same grid with people as icons, occupied zones framed with a 10 s hold (`HOLD_MS`, counted from the update in which the zone emptied,
+live tracking only; without it the frames follow the zone occupancy sensors), entry/exit tinted while someone is in it. Options: `entity`
+(found by the Zones sensor's attributes when omitted), `name` (hass.formatEntityName), `zoom` (default on; cuts rows below the last
+zone/region/software zone), `person_count`, `zone_names` / `software_zone_names`. It has its own copy of the grid geometry (AHEAD, ceiling
+window, corner glyphs, `_distY`, `_outline`): **mapping fixes in the zone card must be made here too.** Both cards define
+`getEntitySuggestion` in `window.customCards` (HA 2026.6+ card picker) and an attribute-based `getStubConfig`.
