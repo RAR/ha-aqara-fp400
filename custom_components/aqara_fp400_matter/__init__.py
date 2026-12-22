@@ -65,6 +65,7 @@ PLATFORMS = [
 ]
 SIGNAL_NEW_NODE = f"{DOMAIN}_new_node"
 CARD_URL = f"/{DOMAIN}/aqara-fp400-zone-card.js"
+RADAR_CARD_URL = f"/{DOMAIN}/aqara-fp400-radar-card.js"
 LEGACY_CARD_URL = f"/{LEGACY_DOMAIN}/aqara-fp400-zone-card.js"
 
 
@@ -314,18 +315,24 @@ async def _async_register_card(hass: HomeAssistant, legacy_owner: str) -> None:
     mimetypes.add_type("text/javascript", ".js")
     with contextlib.suppress(AttributeError):
         CONTENT_TYPES.add_type("text/javascript", ".js")
-    card = Path(__file__).parent / "www" / "aqara-fp400-zone-card.js"
-    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(card), cache_headers=False)])
+    www = Path(__file__).parent / "www"
+    card_urls = (CARD_URL, RADAR_CARD_URL)
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(base, str(www / base.rsplit("/", 1)[1]), cache_headers=False) for base in card_urls]
+    )
     version = (await async_get_integration(hass, DOMAIN)).version
-    url = f"{CARD_URL}?v={version}"
 
     lovelace = hass.data.get("lovelace")
     resources = getattr(lovelace, "resources", None)
     if resources is None or not hasattr(resources, "async_create_item"):
-        LOGGER.warning("Lovelace resources are in YAML mode; add %s as a module resource yourself", url)
+        LOGGER.warning(
+            "Lovelace resources are in YAML mode; add %s as a module resource yourself",
+            " and ".join(f"{base}?v={version}" for base in card_urls),
+        )
         return
     if not getattr(resources, "loaded", True):
         await resources.async_load()
+    existing: dict[str, dict] = {}
     for item in list(resources.async_items()):
         if str(item.get("url", "")).startswith(LEGACY_CARD_URL):
             # The other integration on the old domain serves its card at this URL too; only drop the
@@ -333,12 +340,16 @@ async def _async_register_card(hass: HomeAssistant, legacy_owner: str) -> None:
             if legacy_owner == "ours":
                 await resources.async_delete_item(item["id"])
             continue
-        if not str(item.get("url", "")).startswith(CARD_URL):
-            continue
-        if item["url"] != url:
+        for base in card_urls:
+            if str(item.get("url", "")).startswith(base):
+                existing[base] = item
+    for base in card_urls:
+        url = f"{base}?v={version}"
+        item = existing.get(base)
+        if item is None:
+            await resources.async_create_item({"res_type": "module", "url": url})
+        elif item["url"] != url:
             await resources.async_update_item(item["id"], {"url": url})
-        return
-    await resources.async_create_item({"res_type": "module", "url": url})
 
 
 # ---------------------------------------------------------------------------

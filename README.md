@@ -211,6 +211,31 @@ you edit them. **Save** writes the change to the device. Tracked people are draw
 outside the monitoring range are shaded; targets the sensor has classified as a fan, pet or other non-person are grey and
 dashed. Turn on the live tracking switch to see people move.
 
+## Radar card
+
+A second, read-only card shows the same picture as the zone card (zones, regions, the sensor, wall, corner or ceiling) with the people in it, like the Aqara app: a blue person symbol at the position the radar reports, and a frame around every zone that is occupied or was occupied within the last 10 seconds. The entry/exit region is framed the same way (and tinted) while someone is in it. Software zones are drawn too and framed like zones. It works without any configuration, and has a visual editor for the few options it has:
+
+```yaml
+type: custom:aqara-fp400-radar-card
+entity: sensor.<name>_radar_zones   # optional; only needed with more than one FP400
+name: Office                        # optional: the title, see below
+zoom: false                         # optional, default on: false shows the whole grid instead of cutting away the empty part at the bottom
+person_count: false                 # optional, default on: the number of people (only while someone is in the room)
+zone_names:                         # optional: other names than the integration's, by zone number
+  1: Armchair
+  2: Table
+software_zone_names:                # optional: the same for software zones
+  1: Shelf
+```
+
+- `name` works like the name of Home Assistant's own cards: a text, or the names of device, area, floor and entity, e.g. `name: [{type: area}, {type: device}]`. Without it the title is the device name. The editor has the usual name picker (needs a Home Assistant with `formatEntityName`; older versions only take a text).
+- `zoom` keeps the full width and the distance labels, and cuts the grid below the last row that holds a zone, region or software zone (plus one row). No cell is drawn larger than 28 px (`MAX_CELL_PX` in the card).
+- The number of people (`person_count`) is never shown while nobody is in the room.
+- Positions need the *live tracking* switch to be on; the card offers a button for it while it is off. Without live tracking the zone frames follow the per-zone occupancy sensors (with their own off delay), the entry/exit region is not framed and no person symbol is drawn. A person the radar loses because they sit still keeps their zone framed for 10 seconds; raise the *target hold* number if that is too short.
+- The integration registers the card resource itself, like the zone card.
+
+Both cards are suggested in the card picker (Home Assistant 2026.6 and newer) when you pick an entity of this integration, and fill in the FP400's Zones sensor when you add them by hand. The editor's entity list shows only the Zones sensors, found by their attributes, so entity ids in other languages work.
+
 ## Development
 
 Tests run inside a Home Assistant core checkout so they can reuse the Matter test fixtures:

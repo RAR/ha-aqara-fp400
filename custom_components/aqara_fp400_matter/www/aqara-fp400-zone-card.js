@@ -200,8 +200,21 @@ const STRINGS = {
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 class AqaraFp400ZoneCard extends HTMLElement {
-  static getStubConfig(hass) {
-    const entity = Object.keys(hass.states).find((id) => id.startsWith("sensor.") && id.endsWith("_zones"));
+  // The card picker fills in the FP400's Zones sensor: for a suggested entity of this integration the Zones sensor
+  // of its device, else the first one. Zones sensors are found by their attributes, so entity ids in other
+  // languages or renamed ones work too; the "_zones" suffix is the fallback.
+  static getStubConfig(hass, entities, entitiesFallback) {
+    const suggested = [...(entities || []), ...(entitiesFallback || [])];
+    const states = hass?.states || {};
+    const isZones = (id) => id.startsWith("sensor.") && Array.isArray(states[id]?.attributes?.zones) && states[id].attributes.max_zones !== undefined;
+    let entity = null;
+    for (const id of suggested || []) {
+      if (!states[id] || (hass.entities?.[id]?.platform !== "aqara_fp400_matter" && !isZones(id))) continue;
+      const dev = hass.entities?.[id]?.device_id;
+      entity = isZones(id) ? id : dev && Object.keys(hass.entities).find((e) => hass.entities[e].device_id === dev && isZones(e));
+      if (entity) break;
+    }
+    entity = entity || Object.keys(states).find(isZones) || Object.keys(states).find((id) => id.startsWith("sensor.") && id.endsWith("_zones"));
     return { entity: entity || "sensor.aqara_spatial_multi_sensor_fp400_zones" };
   }
 
@@ -754,7 +767,7 @@ class AqaraFp400ZoneCard extends HTMLElement {
 
     // regions are drawn as a single outline around their area (the edited one is solid, above)
     this._regionLayer.innerHTML = "";
-    for (const key of REGION_KEYS) {
+    for (const key of [...REGION_KEYS].reverse()) { // monitoring first, entry/exit on top: its edge is never covered
       if (key === editingRegion || regions[key].size === 0) continue;
       const path = this._regionOutline(regions[key], REGION_META[key]);
       if (editingRegion) path.classList.add("dim");
@@ -836,6 +849,11 @@ class AqaraFp400ZoneCard extends HTMLElement {
   // an SVG path tracing the perimeter of a set of cells (boundary edges only)
   _regionOutline(cells, meta) {
     const has = (r, c) => r >= 0 && r < ROWS && c >= 0 && c < COLS && cells.has(r * COLS + c);
+    // an edge on the border of the grid is drawn half a stroke inside it, where the view does not cut it off
+    const inset = 0.08;
+    const viewRows = this._viewRows();
+    const X = (v) => Math.min(COLS - inset, Math.max(inset, v));
+    const Y = (v) => Math.min(viewRows - inset, Math.max(inset, v));
     const seg = [];
     for (const idx of cells) {
       const r = Math.floor(idx / COLS);
@@ -843,10 +861,10 @@ class AqaraFp400ZoneCard extends HTMLElement {
       const yTop = this._rowY(r);
       const yBot = yTop + 1;
       const [yNear, yFar] = this._top ? [yTop, yBot] : [yBot, yTop]; // edges toward / away from the sensor
-      if (!has(r + 1, c)) seg.push(`M ${c} ${yFar} L ${c + 1} ${yFar}`);
-      if (!has(r - 1, c)) seg.push(`M ${c} ${yNear} L ${c + 1} ${yNear}`);
-      if (!has(r, c - 1)) seg.push(`M ${c} ${yTop} L ${c} ${yBot}`);
-      if (!has(r, c + 1)) seg.push(`M ${c + 1} ${yTop} L ${c + 1} ${yBot}`);
+      if (!has(r + 1, c)) seg.push(`M ${X(c)} ${Y(yFar)} L ${X(c + 1)} ${Y(yFar)}`);
+      if (!has(r - 1, c)) seg.push(`M ${X(c)} ${Y(yNear)} L ${X(c + 1)} ${Y(yNear)}`);
+      if (!has(r, c - 1)) seg.push(`M ${X(c)} ${Y(yTop)} L ${X(c)} ${Y(yBot)}`);
+      if (!has(r, c + 1)) seg.push(`M ${X(c + 1)} ${Y(yTop)} L ${X(c + 1)} ${Y(yBot)}`);
     }
     const attrs = { d: seg.join(" "), stroke: meta.color };
     if (meta.dash) attrs["stroke-dasharray"] = meta.dash;
@@ -1525,4 +1543,13 @@ window.customCards.push({
   name: "Aqara FP400 zone card",
   description: "Paint detection zones and regions and watch tracked people on the FP400 grid.",
   preview: false,
+  // Home Assistant 2026.6+: the card picker offers the card for an entity the user picks. Any entity of this
+  // integration gets the card with the Zones sensor of its device (found by its attributes).
+  getEntitySuggestion: (hass, entityId) => {
+    if (hass?.entities?.[entityId]?.platform !== "aqara_fp400_matter") return null;
+    const isZones = (id) => id.startsWith("sensor.") && Array.isArray(hass.states[id]?.attributes?.zones) && hass.states[id].attributes.max_zones !== undefined;
+    const dev = hass.entities[entityId].device_id;
+    const zones = isZones(entityId) ? entityId : dev && Object.keys(hass.entities).find((id) => hass.entities[id].device_id === dev && isZones(id));
+    return zones ? { config: { type: "custom:aqara-fp400-matter-zone-card", entity: zones } } : null;
+  },
 });
