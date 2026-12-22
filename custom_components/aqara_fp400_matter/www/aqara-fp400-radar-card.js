@@ -5,7 +5,7 @@
  *
  *   type: custom:aqara-fp400-radar-card
  *   entity: sensor.<device>_zones     # optional; only needed with more than one FP400, found by itself otherwise
- *   zoom: false                       # optional (default off): cut away the part of the grid below the zones and regions
+ *   zoom: true                        # optional (default on): cut away the part of the grid below the zones and regions
  *   person_count: false               # optional (default on): the number of people, shown only while someone is in the room
  *   name: ...                         # optional: the title like in Home Assistant (text, or device / area / entity names)
  *   zone_names:                       # optional: show other names than the integration's, by zone number
@@ -149,7 +149,7 @@ class AqaraFp400RadarCard extends HTMLElement {
     const names = (map) => (map && typeof map === "object" && !Array.isArray(map) ? map : {});
     this._config = {
       entity: config?.entity || null,
-      zoom: config?.zoom === false,
+      zoom: config?.zoom !== false,
       person_count: config?.person_count !== false,
       name: config?.name,
       zone_names: names(config?.zone_names),
