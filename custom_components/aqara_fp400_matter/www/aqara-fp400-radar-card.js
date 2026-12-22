@@ -13,7 +13,7 @@
  *   software_zone_names:              # optional: the same for software zones
  *     1: Shelf
  *
- * There is a visual editor for all of this. Positions need the integration's live tracking switch to be on (the card offers to turn it on). Without it the
+ * There is a visual editor for all of this. Positions need the integration's live tracking switch to be on (the card has a button for it). Without it the
  * zone frames still work, from the per-zone occupancy sensors, but no person symbol is drawn. The entry/exit region
  * is framed like a zone while someone is in it.
  * Wall, corner and ceiling mounts follow the device's install mode and side-install setting, like the zone card.
@@ -43,7 +43,7 @@ const REGION_META = {
 const STRINGS = {
   en: {
     "people.one": "1 person", "people.other": "{n} people",
-    live_off: "Live tracking is off", enable: "Turn on", zone: "Zone {id}", not_found: "FP400 zones sensor not found",
+    live_off: "Live tracking is off", enable: "Turn on", disable: "Turn off", zone: "Zone {id}", not_found: "FP400 zones sensor not found",
     "target.person": "Person", "target.not_person": "Not a person", "target.fan": "Fan", "target.pet": "Pet",
     "target.curtain": "Curtain", "target.green_plants": "Plant", "target.sweeper": "Robot vacuum",
     "target.air_purifier": "Air purifier", "target.child": "Child",
@@ -56,7 +56,7 @@ const STRINGS = {
   },
   nl: {
     "people.one": "1 persoon", "people.other": "{n} personen",
-    live_off: "Live volgen staat uit", enable: "Inschakelen", zone: "Zone {id}", soft: "Softwarezone {id}", not_found: "FP400-zonesensor niet gevonden",
+    live_off: "Live volgen staat uit", enable: "Inschakelen", disable: "Uitschakelen", zone: "Zone {id}", soft: "Softwarezone {id}", not_found: "FP400-zonesensor niet gevonden",
     "target.person": "Persoon", "target.not_person": "Geen persoon", "target.fan": "Ventilator", "target.pet": "Huisdier",
     "target.curtain": "Gordijn", "target.green_plants": "Plant", "target.sweeper": "Robotstofzuiger",
     "target.air_purifier": "Luchtreiniger", "target.child": "Kind",
@@ -69,7 +69,7 @@ const STRINGS = {
   },
   de: {
     "people.one": "1 Person", "people.other": "{n} Personen",
-    live_off: "Live-Tracking ist aus", enable: "Einschalten", zone: "Zone {id}", not_found: "FP400-Zonensensor nicht gefunden",
+    live_off: "Live-Tracking ist aus", enable: "Einschalten", disable: "Ausschalten", zone: "Zone {id}", not_found: "FP400-Zonensensor nicht gefunden",
     "target.person": "Person", "target.not_person": "Keine Person", "target.fan": "Ventilator", "target.pet": "Haustier",
     "target.curtain": "Vorhang", "target.green_plants": "Pflanze", "target.sweeper": "Saugroboter",
     "target.air_purifier": "Luftreiniger", "target.child": "Kind",
@@ -258,6 +258,7 @@ class AqaraFp400RadarCard extends HTMLElement {
         .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--secondary-text-color); opacity: 0.5; }
         .live-dot.on { background: #3bbf6a; opacity: 1; box-shadow: 0 0 0 3px rgba(59, 191, 106, 0.25); }
         button { flex: none; font: inherit; background: var(--primary-color); color: var(--text-primary-color, #fff); border: 0; border-radius: 8px; padding: 6px 14px; min-height: 36px; cursor: pointer; font-size: 0.88em; }
+        button.on { background: none; color: var(--primary-color); box-shadow: inset 0 0 0 1px var(--primary-color); }
         button[hidden] { display: none; }
 
         .grid { position: relative; width: 100%; margin: 0 auto; border-radius: 10px; background: var(--secondary-background-color); overflow: hidden; user-select: none; }
@@ -294,14 +295,14 @@ class AqaraFp400RadarCard extends HTMLElement {
             <div class="title"></div>
             <div class="sub"><span class="live-dot"></span><span class="sub-text"></span></div>
           </div>
-          <button class="enable" hidden></button>
+          <button class="toggle" hidden></button>
         </div>
         <div class="grid"><svg></svg></div>
       </ha-card>`;
     this._svg = root.querySelector("svg");
-    root.querySelector(".enable").addEventListener("click", () => {
+    root.querySelector(".toggle").addEventListener("click", () => {
       const id = this._map?.toggle;
-      if (id) this._hass.callService("switch", "turn_on", { entity_id: id });
+      if (id) this._hass.callService("switch", this._live ? "turn_off" : "turn_on", { entity_id: id });
     });
   }
 
@@ -654,11 +655,11 @@ class AqaraFp400RadarCard extends HTMLElement {
     const ids = this._ids(hass);
     const state = ids.zonesId && hass.states[ids.zonesId];
     const subText = root.querySelector(".sub-text");
-    const enable = root.querySelector(".enable");
+    const toggle = root.querySelector(".toggle");
     if (!state) {
       root.querySelector(".title").textContent = "FP400";
       subText.textContent = this._t("not_found");
-      enable.hidden = true;
+      toggle.hidden = true;
       return;
     }
     const attrs = state.attributes;
@@ -689,6 +690,7 @@ class AqaraFp400RadarCard extends HTMLElement {
     const tState = hass.states[ids.targets];
     const targets = tState?.attributes?.targets || [];
     const live = !!tState?.attributes?.live_tracking;
+    this._live = live;
     const persons = targets.filter(isPerson);
 
     // who is in which zone now; with live tracking a zone counts as occupied until HOLD_MS after the last person left it
@@ -750,8 +752,9 @@ class AqaraFp400RadarCard extends HTMLElement {
       : n > 0 && this._config.person_count
         ? this._t(n === 1 ? "people.one" : "people.other", { n })
         : "";
-    enable.textContent = this._t("enable");
-    enable.hidden = live || !hass.states[ids.toggle];
+    toggle.textContent = this._t(live ? "disable" : "enable");
+    toggle.classList.toggle("on", live);
+    toggle.hidden = !hass.states[ids.toggle];
   }
 }
 
