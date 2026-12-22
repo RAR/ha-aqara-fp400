@@ -5,14 +5,17 @@
  *
  *   type: custom:aqara-fp400-radar-card
  *   entity: sensor.<device>_zones     # optional; only needed with more than one FP400, found by itself otherwise
- *   zoom: true                        # optional (default off): cut away the part of the grid without zones or regions
+ *   zoom: true                        # optional (default off): cut away the part of the grid below the zones and regions
+ *   person_count: false               # optional (default on): the number of people, shown only while someone is in the room
+ *   name: ...                         # optional: the title like in Home Assistant (text, or device / area / entity names)
  *   zone_names:                       # optional: show other names than the integration's, by zone number
  *     1: Armchair
  *   software_zone_names:              # optional: the same for software zones
  *     1: Shelf
  *
  * There is a visual editor for all of this. Positions need the integration's live tracking switch to be on (the card offers to turn it on). Without it the
- * zone frames still work, from the per-zone occupancy sensors, but no person symbol is drawn.
+ * zone frames still work, from the per-zone occupancy sensors, but no person symbol is drawn. The entry/exit region
+ * is framed like a zone while someone is in it.
  * Wall, corner and ceiling mounts follow the device's install mode and side-install setting, like the zone card.
  */
 
@@ -24,7 +27,8 @@ const CEILING_ROWS = 16;
 const FOOT_CM = 30.48;
 const GUTTER = 1.6; // left gutter (grid units) for the distance labels
 const EDGE_INSET = 0.08; // outlines on the border of the view are drawn half a stroke inside, so they are not cut off
-const MIN_ZOOM = 6; // the zoomed view is at least this many cells wide and tall
+const MAX_CELL_PX = 28; // the grid is never drawn larger than this per cell, so a zoomed small room stays a small card
+const MIN_ZOOM = 6; // the zoomed view is at least this many rows tall
 const HOLD_MS = 10000; // a zone stays framed this long after the last person was seen in it
 const PERSON_COLOR = "#4d63f5";
 const SOFT_COLOR = "#795548";
@@ -38,33 +42,42 @@ const REGION_META = {
 };
 const STRINGS = {
   en: {
-    "people.zero": "Nobody", "people.one": "1 person", "people.other": "{n} people", others: " + {n} other",
+    "people.one": "1 person", "people.other": "{n} people",
     live_off: "Live tracking is off", enable: "Turn on", zone: "Zone {id}", not_found: "FP400 zones sensor not found",
     "target.person": "Person", "target.not_person": "Not a person", "target.fan": "Fan", "target.pet": "Pet",
     "target.curtain": "Curtain", "target.green_plants": "Plant", "target.sweeper": "Robot vacuum",
     "target.air_purifier": "Air purifier", "target.child": "Child",
     tip: "{label} · {dist} from the sensor", tip_in: " · in {zones}", soft: "Software zone {id}",
     "ed.entity": "FP400 zones sensor", "ed.entity_help": "Optional. Only needed with more than one FP400.",
-    "ed.zoom": "Zoom into the room", "ed.zoom_help": "Cuts away the part of the grid without zones or regions.",
+    "ed.zoom": "Zoom into the room", "ed.zoom_help": "Cuts away the part of the grid below the zones and regions, the width stays.",
+    "ed.name": "Name", "ed.name_help": "Your own text, or the names of device, area and entity. Without a choice: the device name.",
+    "ed.person_count": "Show the number of people", "ed.person_count_help": "Only shown while someone is in the room.",
     "ed.rename": "Name for {zone}", "ed.rename_help": "Leave empty to keep \"{name}\".", "ed.rename_help_none": "Leave empty to keep the default name.",
   },
   nl: {
-    "people.zero": "Niemand", "people.one": "1 persoon", "people.other": "{n} personen", others: " + {n} overig",
-    live_off: "Live volgen staat uit", enable: "Inschakelen", zone: "Zone {id}", not_found: "FP400-zonesensor niet gevonden",
+    "people.one": "1 persoon", "people.other": "{n} personen",
+    live_off: "Live volgen staat uit", enable: "Inschakelen", zone: "Zone {id}", soft: "Softwarezone {id}", not_found: "FP400-zonesensor niet gevonden",
     "target.person": "Persoon", "target.not_person": "Geen persoon", "target.fan": "Ventilator", "target.pet": "Huisdier",
     "target.curtain": "Gordijn", "target.green_plants": "Plant", "target.sweeper": "Robotstofzuiger",
     "target.air_purifier": "Luchtreiniger", "target.child": "Kind",
     tip: "{label} · {dist} van de sensor", tip_in: " · in {zones}",
+    "ed.entity": "Zonesensor van de FP400", "ed.entity_help": "Optioneel. Alleen nodig bij meer dan één FP400.",
+    "ed.zoom": "In de kamer inzoomen", "ed.zoom_help": "Snijdt het deel van het raster onder de zones en gebieden weg, de breedte blijft.",
+    "ed.name": "Naam", "ed.name_help": "Eigen tekst of de namen van apparaat, gebied en entiteit. Zonder keuze: de apparaatnaam.",
+    "ed.person_count": "Aantal personen tonen", "ed.person_count_help": "Wordt alleen getoond zolang er iemand in de kamer is.",
+    "ed.rename": "Naam voor {zone}", "ed.rename_help": "Leeg laten om “{name}” te behouden.", "ed.rename_help_none": "Leeg laten om de standaardnaam te behouden.",
   },
   de: {
-    "people.zero": "Niemand", "people.one": "1 Person", "people.other": "{n} Personen", others: " + {n} weitere",
+    "people.one": "1 Person", "people.other": "{n} Personen",
     live_off: "Live-Tracking ist aus", enable: "Einschalten", zone: "Zone {id}", not_found: "FP400-Zonensensor nicht gefunden",
     "target.person": "Person", "target.not_person": "Keine Person", "target.fan": "Ventilator", "target.pet": "Haustier",
     "target.curtain": "Vorhang", "target.green_plants": "Pflanze", "target.sweeper": "Saugroboter",
     "target.air_purifier": "Luftreiniger", "target.child": "Kind",
     tip: "{label} · {dist} vom Sensor", tip_in: " · in {zones}", soft: "Software-Zone {id}",
     "ed.entity": "Zonensensor des FP400", "ed.entity_help": "Optional. Nur nötig, wenn du mehrere FP400 hast.",
-    "ed.zoom": "In den Raum zoomen", "ed.zoom_help": "Schneidet den Teil des Rasters ohne Zonen oder Bereiche ab.",
+    "ed.zoom": "In den Raum zoomen", "ed.zoom_help": "Schneidet den Teil des Rasters unterhalb der Zonen und Bereiche ab, die Breite bleibt.",
+    "ed.name": "Name", "ed.name_help": "Eigener Text oder die Namen von Gerät, Bereich und Entity. Ohne Auswahl: der Gerätename.",
+    "ed.person_count": "Personenzahl anzeigen", "ed.person_count_help": "Wird nur angezeigt, solange sich jemand im Raum befindet.",
     "ed.rename": "Name für {zone}", "ed.rename_help": "Leer lassen, um „{name}“ zu behalten.", "ed.rename_help_none": "Leer lassen, um den Standardnamen zu behalten.",
   },
 };
@@ -85,6 +98,26 @@ const isZonesSensor = (hass, id) => {
 
 // The Zones sensor: the configured entity (or, if that is another entity of the same device, the device's Zones
 // sensor), else the first one found. `memo` keeps the answer, because this runs on every state change of the system.
+// The Zones sensor the card picker fills in: for a suggested entity of this integration (or a Zones sensor) the
+// Zones sensor of its device, else the first Zones sensor there is.
+function suggestZonesEntity(hass, suggested) {
+  // (the entity lists the card picker hands to getStubConfig can be empty)
+  for (const id of suggested || []) {
+    if (!hass.states[id] || (hass.entities?.[id]?.platform !== DOMAIN && !isZonesSensor(hass, id))) continue;
+    const found = findZonesEntity(hass, id);
+    if (found && isZonesSensor(hass, found)) return found;
+  }
+  return Object.keys(hass.states).find((id) => isZonesSensor(hass, id)) || null;
+}
+
+// Home Assistant 2026.6+: the card picker offers the card for an entity the user picks. Any entity of this
+// integration gets the card with the Zones sensor of its device.
+function suggestionFor(hass, entityId, type) {
+  if (hass?.entities?.[entityId]?.platform !== DOMAIN) return null;
+  const zones = findZonesEntity(hass, entityId);
+  return zones && isZonesSensor(hass, zones) ? { config: { type, entity: zones } } : null;
+}
+
 function findZonesEntity(hass, configured, memo = {}) {
   const key = configured || "";
   if (memo.id && memo.key === key && isZonesSensor(hass, memo.id)) return memo.id;
@@ -103,8 +136,8 @@ function findZonesEntity(hass, configured, memo = {}) {
 
 class AqaraFp400RadarCard extends HTMLElement {
   // the card picker adds the card with the FP400's Zones sensor already filled in
-  static getStubConfig(hass) {
-    const entity = Object.keys(hass?.states || {}).find((id) => isZonesSensor(hass, id));
+  static getStubConfig(hass, entities, entitiesFallback) {
+    const entity = hass?.states ? suggestZonesEntity(hass, [...(entities || []), ...(entitiesFallback || [])]) : null;
     return entity ? { entity } : {};
   }
 
@@ -117,6 +150,8 @@ class AqaraFp400RadarCard extends HTMLElement {
     this._config = {
       entity: config?.entity || null,
       zoom: config?.zoom === true,
+      person_count: config?.person_count !== false,
+      name: config?.name,
       zone_names: names(config?.zone_names),
       software_zone_names: names(config?.software_zone_names),
     };
@@ -193,7 +228,7 @@ class AqaraFp400RadarCard extends HTMLElement {
     const ids = this._ids(hass);
     if (!ids.zonesId || !hass.states[ids.zonesId]) return true;
     const sig = ids.watched.map((id) => hass.states[id]);
-    sig.push(hass.locale?.language, hass.language, hass.config?.unit_system?.length);
+    sig.push(hass.locale?.language, hass.language, hass.config?.unit_system?.length, hass.entities, hass.devices, hass.areas, hass.floors);
     const old = this._sig;
     this._sig = sig;
     return !(old && old.length === sig.length && old.every((s, i) => s === sig[i]));
@@ -225,7 +260,7 @@ class AqaraFp400RadarCard extends HTMLElement {
         button { flex: none; font: inherit; background: var(--primary-color); color: var(--text-primary-color, #fff); border: 0; border-radius: 8px; padding: 6px 14px; min-height: 36px; cursor: pointer; font-size: 0.88em; }
         button[hidden] { display: none; }
 
-        .grid { position: relative; width: 100%; border-radius: 10px; background: var(--secondary-background-color); overflow: hidden; user-select: none; }
+        .grid { position: relative; width: 100%; margin: 0 auto; border-radius: 10px; background: var(--secondary-background-color); overflow: hidden; user-select: none; }
         svg { width: 100%; height: 100%; display: block; }
         .cells { fill: none; stroke: var(--divider-color, rgba(127,127,127,0.3)); stroke-width: 0.03; }
         .gridline { stroke: var(--primary-text-color); stroke-opacity: 0.12; stroke-width: 0.04; }
@@ -237,6 +272,8 @@ class AqaraFp400RadarCard extends HTMLElement {
         .zone.on { fill-opacity: 0.55; }
         .frame { fill: none; stroke-width: 0.16; stroke-linecap: square; stroke-linejoin: round; }
         .region-outline { fill: none; stroke-width: 0.14; stroke-linecap: square; stroke-linejoin: round; }
+        .region-outline.on { stroke-width: 0.16; }
+        .region-fill { fill-opacity: 0.25; }
         .soft { fill: ${SOFT_COLOR}; fill-opacity: 0.1; stroke: ${SOFT_COLOR}; stroke-width: 0.08; stroke-dasharray: 0.3 0.2; stroke-opacity: 0.75; }
         .soft.on { fill-opacity: 0.4; stroke-dasharray: none; stroke-opacity: 1; stroke-width: 0.16; }
         .zone-label { fill: var(--primary-text-color); text-anchor: middle; dominant-baseline: central; pointer-events: none; font-family: inherit; }
@@ -355,46 +392,25 @@ class AqaraFp400RadarCard extends HTMLElement {
     this._drawSensor(cols, mount);
   }
 
-  // the part of the grid that is shown: all of it, or with `zoom` the zones, regions and software zones plus the sensor
+  // the part of the grid that is shown: all of it, or with `zoom` everything down to the last row that holds a zone,
+  // region or software zone (plus one row). Only the bottom, the far side from the sensor, is cut: width and the
+  // distance labels stay as they are.
   _boxFor(zones, regions, soft) {
     const [cols, viewRows] = [this._cols, this._ceiling ? CEILING_ROWS : this._rows];
     const full = { x0: 0, x1: cols, y0: 0, y1: viewRows };
     if (!this._config.zoom) return full;
-    let [x0, x1, y0, y1] = [cols, 0, viewRows, 0];
-    let any = false;
-    const add = (ax0, ax1, ay0, ay1) => {
-      [x0, x1, y0, y1] = [Math.min(x0, ax0), Math.max(x1, ax1), Math.min(y0, ay0), Math.max(y1, ay1)];
-      any = true;
-    };
+    let bottom = 0;
     const addCells = (cells) => {
       for (const idx of cells) {
         const r = Math.floor(idx / cols);
-        if (this._visible(r)) add(idx % cols, (idx % cols) + 1, this._rowY(r), this._rowY(r) + 1);
+        if (this._visible(r)) bottom = Math.max(bottom, this._rowY(r) + 1);
       }
     };
     for (const z of zones.values()) addCells(z.cells);
     for (const key of REGION_KEYS) addCells(regions[key]);
-    for (const z of soft.values()) {
-      const [ya, yb] = [this._distY(z.y0), this._distY(z.y1)];
-      add(AHEAD - z.x1 / CELL_CM, AHEAD - z.x0 / CELL_CM, Math.min(ya, yb), Math.max(ya, yb));
-    }
-    if (!any) return full;
-    const sx = this._mountMode === "left_corner" ? 0 : this._mountMode === "right_corner" ? cols : AHEAD;
-    const sy = this._ceiling ? CEILING_ROWS / 2 : 0;
-    add(sx - 0.6, sx + 0.6, sy - 0.6, sy + 0.6); // the sensor stays in view
-    const fit = (lo, hi, min, limit) => {
-      [lo, hi] = [Math.max(0, lo - 0.5), Math.min(limit, hi + 0.5)];
-      if (hi - lo < min) { // a small room is not blown up beyond MIN_ZOOM cells
-        const mid = (lo + hi) / 2;
-        [lo, hi] = [mid - min / 2, mid + min / 2];
-        if (lo < 0) [lo, hi] = [0, hi - lo];
-        if (hi > limit) [lo, hi] = [lo - (hi - limit), limit];
-      }
-      return [Math.max(0, lo), Math.min(limit, hi)];
-    };
-    [x0, x1] = fit(x0, x1, MIN_ZOOM, cols);
-    [y0, y1] = fit(y0, y1, MIN_ZOOM, viewRows);
-    return { x0, x1, y0, y1 };
+    for (const z of soft.values()) bottom = Math.max(bottom, this._distY(z.y0), this._distY(z.y1));
+    if (bottom <= 0) return full;
+    return { ...full, y1: Math.min(viewRows, Math.max(MIN_ZOOM, Math.ceil(bottom) + 1)) };
   }
 
   _applyView(box) {
@@ -403,8 +419,17 @@ class AqaraFp400RadarCard extends HTMLElement {
     if (view === this._viewKey) return; // render runs several times a second with live tracking
     this._viewKey = view;
     this._svg.setAttribute("viewBox", view);
-    this.shadowRoot.querySelector(".grid").style.aspectRatio = `${box.x1 - box.x0 + GUTTER} / ${box.y1 - box.y0}`;
+    const grid = this.shadowRoot.querySelector(".grid");
+    grid.style.aspectRatio = `${box.x1 - box.x0 + GUTTER} / ${box.y1 - box.y0}`;
+    grid.style.maxWidth = `${(box.x1 - box.x0 + GUTTER) * MAX_CELL_PX}px`;
     for (const t of this._labels) t.setAttribute("x", box.x0 - 0.25);
+  }
+
+  // the mask cell of a target: as reported, else worked out from its position
+  _cellIdx(t, cols) {
+    if (Number.isFinite(t.row) && Number.isFinite(t.col)) return t.row * cols + t.col;
+    const y = this._distY(t.y);
+    return (Math.floor(y) + (this._ceiling ? CEILING_ROW0 : 0)) * cols + Math.floor(AHEAD - t.x / CELL_CM);
   }
 
   _drawSensor(cols, mount) {
@@ -533,9 +558,11 @@ class AqaraFp400RadarCard extends HTMLElement {
     for (const key of [...REGION_KEYS].reverse()) { // monitoring first, entry/exit on top: its edge is never covered
       if (!regions[key].size) continue;
       const meta = REGION_META[key];
+      const on = key === "entry_exit" && occupied.has("e"); // someone is in the entry/exit region: framed like a zone
+      if (on) this._gRegions.appendChild(this._el("path", { d: this._cellPath(regions[key]), fill: meta.color }, "region-fill"));
       const attrs = { d: this._outline(regions[key]), stroke: meta.color };
       if (meta.dash) attrs["stroke-dasharray"] = meta.dash;
-      this._gRegions.appendChild(this._el("path", attrs, "region-outline"));
+      this._gRegions.appendChild(this._el("path", attrs, "region-outline" + (on ? " on" : "")));
     }
 
     for (const [id, z] of soft) {
@@ -600,6 +627,24 @@ class AqaraFp400RadarCard extends HTMLElement {
     }
   }
 
+  // The title like Home Assistant names things: the `name` option is what hass.formatEntityName() takes (a text, or
+  // device / area / floor / entity names). Without it: the device's name.
+  _title(hass, ids, state) {
+    const name = this._config.name;
+    const set = name !== undefined && name !== null && name !== "" && !(Array.isArray(name) && !name.length);
+    if (set && typeof hass.formatEntityName === "function") {
+      try {
+        const text = hass.formatEntityName(state, name);
+        if (text) return text;
+      } catch {
+        // an unknown name item: fall through to the default
+      }
+    } else if (typeof name === "string" && name) return name;
+    const device = hass.devices?.[hass.entities?.[ids.zonesId]?.device_id];
+    const title = device?.name_by_user || device?.name || String(state.attributes.friendly_name || "").replace(/\s+(?:radar\s+)?zon(?:es?|en|as?)$/i, "");
+    return title.replace(/\s+radar$/i, "") || "FP400";
+  }
+
   // ---------------------------------------------------------------- render
 
   _render() {
@@ -658,6 +703,8 @@ class AqaraFp400RadarCard extends HTMLElement {
       const list = z.targets === "all" ? targets : persons;
       if (list.some((t) => t.x >= z.x0 && t.x <= z.x1 && t.y >= z.y0 && t.y <= z.y1)) present.add(`s${id}`);
     }
+    const entry = regions.entry_exit;
+    if (entry.size && persons.some((t) => entry.has(this._cellIdx(t, cols)))) present.add("e");
     for (const key of present) this._seen.set(key, now);
     // someone who stayed put (no updates) and then left was there until this update, not only until the last one
     // that showed them, so the hold runs from now
@@ -694,12 +741,15 @@ class AqaraFp400RadarCard extends HTMLElement {
     }
     this._renderPeople(live ? targets : [], zones);
 
-    root.querySelector(".title").textContent = String(attrs.friendly_name || "").replace(/ (radar )?zones$/i, "") || "FP400";
+    root.querySelector(".title").textContent = this._title(hass, ids, state);
     root.querySelector(".live-dot").classList.toggle("on", live);
-    const others = targets.length - persons.length;
-    subText.textContent = live
-      ? this._t(persons.length === 0 ? "people.zero" : persons.length === 1 ? "people.one" : "people.other", { n: persons.length }) + (others ? this._t("others", { n: others }) : "")
-      : this._t("live_off");
+    // the number of people only while someone is in the room (and if wanted); nothing at all when the room is empty
+    const n = persons.length;
+    subText.textContent = !live
+      ? this._t("live_off")
+      : n > 0 && this._config.person_count
+        ? this._t(n === 1 ? "people.one" : "people.other", { n })
+        : "";
     enable.textContent = this._t("enable");
     enable.hidden = live || !hass.states[ids.toggle];
   }
@@ -741,19 +791,27 @@ class AqaraFp400RadarCardEditor extends HTMLElement {
       });
       this.appendChild(this._form);
     }
+    if (this._sensorsFor !== this._hass.entities || !this._sensors) {
+      this._sensorsFor = this._hass.entities;
+      this._sensors = Object.keys(this._hass.states).filter((id) => isZonesSensor(this._hass, id));
+    }
     const info = (this._info = this._zoneInfo());
     const names = this._config.zone_names || {};
     const softNames = this._config.software_zone_names || {};
-    const data = { entity: this._config.entity || "", zoom: this._config.zoom === true };
+    const data = { entity: this._config.entity || "", name: this._config.name, zoom: this._config.zoom === true, person_count: this._config.person_count !== false };
     for (const z of info.zones) data[`zone_${z.id}`] = names[z.id] ?? "";
     for (const z of info.soft) data[`soft_${z.id}`] = softNames[z.id] ?? "";
     // a new schema re-renders every field: only build one when the zones changed
-    const key = JSON.stringify([info, this._hass.locale?.language || this._hass.language]);
+    this._zonesId = findZonesEntity(this._hass, this._config.entity || null, (this._memo ||= {}));
+    const key = JSON.stringify([info, this._sensors, this._zonesId, this._hass.locale?.language || this._hass.language]);
     if (key !== this._schemaKey) {
       this._schemaKey = key;
       this._form.schema = [
-        { name: "entity", selector: { entity: { filter: { domain: "sensor", integration: DOMAIN } } } },
+        // only the Zones sensors, found by their attributes (entity ids differ with the language)
+        { name: "entity", selector: { entity: this._sensors.length ? { include_entities: this._sensors } : { domain: "sensor" } } },
+        { name: "name", selector: { entity_name: { entity_id: this._zonesId } } },
         { name: "zoom", selector: { boolean: {} } },
+        { name: "person_count", selector: { boolean: {} } },
         ...info.zones.map((z) => ({ name: `zone_${z.id}`, selector: { text: {} } })),
         ...info.soft.map((z) => ({ name: `soft_${z.id}`, selector: { text: {} } })),
       ];
@@ -773,6 +831,8 @@ class AqaraFp400RadarCardEditor extends HTMLElement {
   _label(item) {
     if (item.name === "entity") return this._t("ed.entity");
     if (item.name === "zoom") return this._t("ed.zoom");
+    if (item.name === "name") return this._t("ed.name");
+    if (item.name === "person_count") return this._t("ed.person_count");
     const z = this._zoneOf(item);
     return z ? this._t("ed.rename", { zone: z.label }) : item.name;
   }
@@ -780,6 +840,8 @@ class AqaraFp400RadarCardEditor extends HTMLElement {
   _helper(item) {
     if (item.name === "entity") return this._t("ed.entity_help");
     if (item.name === "zoom") return this._t("ed.zoom_help");
+    if (item.name === "name") return this._t("ed.name_help");
+    if (item.name === "person_count") return this._t("ed.person_count_help");
     const z = this._zoneOf(item);
     return z ? (z.name ? this._t("ed.rename_help", { name: z.name }) : this._t("ed.rename_help_none")) : undefined;
   }
@@ -789,6 +851,9 @@ class AqaraFp400RadarCardEditor extends HTMLElement {
     const set = (key, on, val) => (on ? (config[key] = val) : delete config[key]);
     set("entity", !!value.entity, value.entity);
     set("zoom", value.zoom === true, true);
+    set("person_count", value.person_count === false, false); // on is the default
+    const name = value.name;
+    set("name", !(name === undefined || name === null || name === "" || (Array.isArray(name) && !name.length)), name);
     // names of zones the sensor does not report right now stay as they are
     for (const [prefix, key, list] of [["zone", "zone_names", this._info.zones], ["soft", "software_zone_names", this._info.soft]]) {
       const names = { ...config[key] };
@@ -809,6 +874,7 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "aqara-fp400-radar-card",
   name: "Aqara FP400 radar card",
-  description: "Zones and regions of the FP400 with the people in them, like the Aqara app. Nothing to configure.",
+  description: "Zones and regions of the FP400 with the people in them, like the Aqara app.",
   preview: false,
+  getEntitySuggestion: (hass, entityId) => suggestionFor(hass, entityId, "custom:aqara-fp400-radar-card"),
 });
