@@ -221,6 +221,7 @@ entity: sensor.<name>_radar_zones   # optional; only needed with more than one F
 name: Office                        # optional: the title, see below
 zoom: false                         # optional, default on: false shows the whole grid instead of cutting away the empty part at the bottom
 person_count: false                 # optional, default on: the number of people (only while someone is in the room)
+turn_off_button: true               # optional, default off: a button to turn live tracking off, not only on
 zone_names:                         # optional: other names than the integration's, by zone number
   1: Armchair
   2: Table
@@ -231,7 +232,7 @@ software_zone_names:                # optional: the same for software zones
 - `name` works like the name of Home Assistant's own cards: a text, or the names of device, area, floor and entity, e.g. `name: [{type: area}, {type: device}]`. Without it the title is the device name. The editor has the usual name picker (needs a Home Assistant with `formatEntityName`; older versions only take a text).
 - `zoom` keeps the full width and the distance labels, and cuts the grid below the last row that holds a zone, region or software zone (plus one row). No cell is drawn larger than 28 px (`MAX_CELL_PX` in the card).
 - The number of people (`person_count`) is never shown while nobody is in the room.
-- Positions need the *live tracking* switch to be on; the card has a button to turn it on and off. Without live tracking the zone frames follow the per-zone occupancy sensors (with their own off delay), the entry/exit region is not framed and no person symbol is drawn. A person the radar loses because they sit still keeps their zone framed for 10 seconds; raise the *target hold* number if that is too short.
+- Positions need the *live tracking* switch to be on; the card has a button to turn it on, and with `turn_off_button: true` one to turn it off. That one is opt-in because anyone at a shared display could tap it: without live tracking the software zones stop and the zone occupancy sensors fall back to the enter and leave events. Without live tracking the zone frames follow the per-zone occupancy sensors (with their own off delay), the entry/exit region is not framed and no person symbol is drawn. A person the radar loses because they sit still keeps their zone framed for 10 seconds; raise the *target hold* number if that is too short.
 - The integration registers the card resource itself, like the zone card.
 
 Both cards are suggested in the card picker (Home Assistant 2026.6 and newer) when you pick an entity of this integration, and fill in the FP400's Zones sensor when you add them by hand. The editor's entity list shows only the Zones sensors, found by their attributes, so entity ids in other languages work.

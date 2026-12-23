@@ -1,21 +1,23 @@
 /*
  * Aqara FP400 radar card — the zone card's picture (zones, regions, sensor) plus the people in it, like the
  * Aqara app: a blue person symbol where the radar sees someone, and a frame around every zone that is occupied
- * or was occupied within the last 10 seconds. Read-only; there is nothing to configure.
+ * or was occupied within the last 10 seconds. Read-only apart from the live tracking button.
  *
  *   type: custom:aqara-fp400-radar-card
  *   entity: sensor.<device>_zones     # optional; only needed with more than one FP400, found by itself otherwise
  *   zoom: true                        # optional (default on): cut away the part of the grid below the zones and regions
  *   person_count: false               # optional (default on): the number of people, shown only while someone is in the room
+ *   turn_off_button: true             # optional (default off): a button to turn live tracking off as well, not only on
  *   name: ...                         # optional: the title like in Home Assistant (text, or device / area / entity names)
  *   zone_names:                       # optional: show other names than the integration's, by zone number
  *     1: Armchair
  *   software_zone_names:              # optional: the same for software zones
  *     1: Shelf
  *
- * There is a visual editor for all of this. Positions need the integration's live tracking switch to be on (the card has a button for it). Without it the
- * zone frames still work, from the per-zone occupancy sensors, but no person symbol is drawn. The entry/exit region
- * is framed like a zone while someone is in it.
+ * There is a visual editor for all of this. Positions need the integration's live tracking switch to be on (the card
+ * has a button to turn it on, and with turn_off_button one to turn it off). Without it the zone frames still work,
+ * from the per-zone occupancy sensors, but no person symbol is drawn. The entry/exit region is framed like a zone
+ * while someone is in it.
  * Wall, corner and ceiling mounts follow the device's install mode and side-install setting, like the zone card.
  */
 
@@ -52,6 +54,7 @@ const STRINGS = {
     "ed.zoom": "Zoom into the room", "ed.zoom_help": "Cuts away the part of the grid below the zones and regions, the width stays.",
     "ed.name": "Name", "ed.name_help": "Your own text, or the names of device, area and entity. Without a choice: the device name.",
     "ed.person_count": "Show the number of people", "ed.person_count_help": "Only shown while someone is in the room.",
+    "ed.turn_off_button": "Button to turn live tracking off", "ed.turn_off_button_help": "The button to turn it on is always there. Anyone at the display could turn it off: the software zones then stop, and the zone occupancy sensors fall back to the enter and leave events.",
     "ed.rename": "Name for {zone}", "ed.rename_help": "Leave empty to keep \"{name}\".", "ed.rename_help_none": "Leave empty to keep the default name.",
   },
   nl: {
@@ -65,6 +68,7 @@ const STRINGS = {
     "ed.zoom": "In de kamer inzoomen", "ed.zoom_help": "Snijdt het deel van het raster onder de zones en gebieden weg, de breedte blijft.",
     "ed.name": "Naam", "ed.name_help": "Eigen tekst of de namen van apparaat, gebied en entiteit. Zonder keuze: de apparaatnaam.",
     "ed.person_count": "Aantal personen tonen", "ed.person_count_help": "Wordt alleen getoond zolang er iemand in de kamer is.",
+    "ed.turn_off_button": "Knop om live volgen uit te schakelen", "ed.turn_off_button_help": "De knop om het in te schakelen is er altijd. Iedereen bij het scherm zou het kunnen uitschakelen: de softwarezones stoppen dan, en de zonebezettingssensoren vallen terug op de binnenkomst- en vertrekgebeurtenissen.",
     "ed.rename": "Naam voor {zone}", "ed.rename_help": "Leeg laten om “{name}” te behouden.", "ed.rename_help_none": "Leeg laten om de standaardnaam te behouden.",
   },
   de: {
@@ -78,6 +82,7 @@ const STRINGS = {
     "ed.zoom": "In den Raum zoomen", "ed.zoom_help": "Schneidet den Teil des Rasters unterhalb der Zonen und Bereiche ab, die Breite bleibt.",
     "ed.name": "Name", "ed.name_help": "Eigener Text oder die Namen von Gerät, Bereich und Entity. Ohne Auswahl: der Gerätename.",
     "ed.person_count": "Personenzahl anzeigen", "ed.person_count_help": "Wird nur angezeigt, solange sich jemand im Raum befindet.",
+    "ed.turn_off_button": "Knopf zum Ausschalten des Live-Trackings", "ed.turn_off_button_help": "Der Knopf zum Einschalten ist immer da. Jeder am Display könnte es ausschalten: Die Software-Zonen stoppen dann, und die Zonenbelegung fällt auf die Betreten- und Verlassen-Ereignisse zurück.",
     "ed.rename": "Name für {zone}", "ed.rename_help": "Leer lassen, um „{name}“ zu behalten.", "ed.rename_help_none": "Leer lassen, um den Standardnamen zu behalten.",
   },
 };
@@ -151,6 +156,7 @@ class AqaraFp400RadarCard extends HTMLElement {
       entity: config?.entity || null,
       zoom: config?.zoom !== false,
       person_count: config?.person_count !== false,
+      turn_off_button: config?.turn_off_button === true,
       name: config?.name,
       zone_names: names(config?.zone_names),
       software_zone_names: names(config?.software_zone_names),
@@ -754,7 +760,9 @@ class AqaraFp400RadarCard extends HTMLElement {
         : "";
     toggle.textContent = this._t(live ? "disable" : "enable");
     toggle.classList.toggle("on", live);
-    toggle.hidden = !hass.states[ids.toggle];
+    // turning live tracking off is opt-in: on a shared wall display anyone could tap it, and the software zones stop
+    // with it (zone occupancy falls back to the enter/leave events), which automations may rely on
+    toggle.hidden = !hass.states[ids.toggle] || (live && !this._config.turn_off_button);
   }
 }
 
@@ -801,7 +809,7 @@ class AqaraFp400RadarCardEditor extends HTMLElement {
     const info = (this._info = this._zoneInfo());
     const names = this._config.zone_names || {};
     const softNames = this._config.software_zone_names || {};
-    const data = { entity: this._config.entity || "", name: this._config.name, zoom: this._config.zoom !== false, person_count: this._config.person_count !== false };
+    const data = { entity: this._config.entity || "", name: this._config.name, zoom: this._config.zoom !== false, person_count: this._config.person_count !== false, turn_off_button: this._config.turn_off_button === true };
     for (const z of info.zones) data[`zone_${z.id}`] = names[z.id] ?? "";
     for (const z of info.soft) data[`soft_${z.id}`] = softNames[z.id] ?? "";
     // a new schema re-renders every field: only build one when the zones changed
@@ -815,6 +823,7 @@ class AqaraFp400RadarCardEditor extends HTMLElement {
         { name: "name", selector: { entity_name: { entity_id: this._zonesId } } },
         { name: "zoom", selector: { boolean: {} } },
         { name: "person_count", selector: { boolean: {} } },
+        { name: "turn_off_button", selector: { boolean: {} } },
         ...info.zones.map((z) => ({ name: `zone_${z.id}`, selector: { text: {} } })),
         ...info.soft.map((z) => ({ name: `soft_${z.id}`, selector: { text: {} } })),
       ];
@@ -836,6 +845,7 @@ class AqaraFp400RadarCardEditor extends HTMLElement {
     if (item.name === "zoom") return this._t("ed.zoom");
     if (item.name === "name") return this._t("ed.name");
     if (item.name === "person_count") return this._t("ed.person_count");
+    if (item.name === "turn_off_button") return this._t("ed.turn_off_button");
     const z = this._zoneOf(item);
     return z ? this._t("ed.rename", { zone: z.label }) : item.name;
   }
@@ -845,6 +855,7 @@ class AqaraFp400RadarCardEditor extends HTMLElement {
     if (item.name === "zoom") return this._t("ed.zoom_help");
     if (item.name === "name") return this._t("ed.name_help");
     if (item.name === "person_count") return this._t("ed.person_count_help");
+    if (item.name === "turn_off_button") return this._t("ed.turn_off_button_help");
     const z = this._zoneOf(item);
     return z ? (z.name ? this._t("ed.rename_help", { name: z.name }) : this._t("ed.rename_help_none")) : undefined;
   }
@@ -855,6 +866,7 @@ class AqaraFp400RadarCardEditor extends HTMLElement {
     set("entity", !!value.entity, value.entity);
     set("zoom", value.zoom === false, false);
     set("person_count", value.person_count === false, false); // on is the default
+    set("turn_off_button", value.turn_off_button === true, true); // off is the default
     const name = value.name;
     set("name", !(name === undefined || name === null || name === "" || (Array.isArray(name) && !name.length)), name);
     // names of zones the sensor does not report right now stay as they are
