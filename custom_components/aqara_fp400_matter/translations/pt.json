@@ -1,0 +1,290 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Adiciona zonas, posições dos alvos em tempo real e comandos de configuração para cada Aqara FP400 conhecido pela integração Matter. Uma configuração anterior à 1.4.0 (integração aqara_fp400) é aproveitada: o dispositivo, as entidades e os nomes das zonas passam para esta entrada."
+      }
+    },
+    "abort": {
+      "matter_not_loaded": "A integração Matter tem de ser configurada primeiro.",
+      "single_instance_allowed": "Já está configurado."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "zones": {
+        "name": "Zonas"
+      },
+      "targets": {
+        "name": "Pessoas seguidas"
+      },
+      "target_x": {
+        "name": "Alvo {index} x"
+      },
+      "target_y": {
+        "name": "Alvo {index} y"
+      },
+      "last_motion": {
+        "name": "Último movimento",
+        "state": {
+          "enter": "Entrou",
+          "left": "Saiu",
+          "left_in": "Entrou pela esquerda",
+          "right_out": "Saiu pela direita",
+          "right_in": "Entrou pela direita",
+          "left_out": "Saiu pela esquerda",
+          "access": "Acesso",
+          "away": "Afastou-se",
+          "unrecognized": "Não reconhecido"
+        }
+      },
+      "activity_state": {
+        "name": "Estado de atividade",
+        "state": {
+          "unknown": "Desconhecido",
+          "active": "Ativo",
+          "still": "Parado"
+        }
+      },
+      "human_count": {
+        "name": "Número de pessoas"
+      },
+      "install_status": {
+        "name": "Estado da instalação",
+        "state": {
+          "level_facing_up": "Nivelado, virado para cima",
+          "level_tilted_facing_up": "Nivelado, inclinado virado para cima",
+          "level_reverse_tilted_facing_up": "Nivelado, inclinado ao contrário virado para cima",
+          "side_facing_forward": "De lado, virado para a frente",
+          "side_reverse_facing_forward": "De lado, ao contrário virado para a frente",
+          "top_facing_down": "No teto, virado para baixo",
+          "tilted_facing_down": "Inclinado, virado para baixo",
+          "reverse_tilted_facing_down": "Inclinado ao contrário, virado para baixo",
+          "invalid": "Inválido"
+        }
+      },
+      "install_angle": {
+        "name": "Ângulo de instalação"
+      },
+      "regions": {
+        "name": "Regiões"
+      },
+      "zone_motion": {
+        "name": "Último movimento na zona {id}",
+        "state": {
+          "enter": "Entrou",
+          "left": "Saiu",
+          "left_in": "Entrou pela esquerda",
+          "right_out": "Saiu pela direita",
+          "right_in": "Entrou pela direita",
+          "left_out": "Saiu pela esquerda",
+          "access": "Acesso",
+          "away": "Afastou-se",
+          "unrecognized": "Não reconhecido"
+        }
+      }
+    },
+    "switch": {
+      "live_tracking": {
+        "name": "Seguimento em tempo real"
+      }
+    },
+    "button": {
+      "start_learning": {
+        "name": "Iniciar a aprendizagem do fundo"
+      },
+      "clear_zones": {
+        "name": "Limpar as zonas"
+      }
+    },
+    "select": {
+      "install_mode": {
+        "name": "Modo de instalação",
+        "state": {
+          "unknown": "Desconhecido",
+          "side_mount": "Montagem lateral",
+          "top_mount": "Montagem no teto"
+        }
+      },
+      "side_install": {
+        "name": "Posição da instalação lateral",
+        "state": {
+          "unknown": "Desconhecido",
+          "wall": "Parede",
+          "left_corner": "Canto esquerdo",
+          "right_corner": "Canto direito"
+        }
+      },
+      "coordinate_reverse": {
+        "name": "Inverter as coordenadas",
+        "state": {
+          "disabled": "Desativado",
+          "enabled": "Ativado",
+          "auto": "Automático"
+        }
+      },
+      "detection_direction": {
+        "name": "Direção de deteção",
+        "state": {
+          "omnidirectional": "Omnidirecional",
+          "left_right": "Esquerda/direita"
+        }
+      },
+      "proximity_distance_level": {
+        "name": "Nível de distância de proximidade",
+        "state": {
+          "far": "Longe",
+          "medium": "Médio",
+          "near": "Perto"
+        }
+      }
+    },
+    "number": {
+      "install_height": {
+        "name": "Altura de instalação"
+      },
+      "zone_off_delay": {
+        "name": "Atraso até a zona ficar desocupada"
+      },
+      "target_hold": {
+        "name": "Manter o alvo"
+      }
+    },
+    "binary_sensor": {
+      "zone_occupancy": {
+        "name": "Ocupação da zona {id}"
+      },
+      "software_zone_occupancy": {
+        "name": "Ocupação da zona de software {id}"
+      }
+    }
+  },
+  "services": {
+    "set_zones": {
+      "name": "Definir as zonas",
+      "description": "Substitui todas as zonas de deteção. As células são [linha, coluna] na grelha de 20 linhas x 16 colunas (linha 0 a mais próxima do sensor, coluna 8 em frente) ou um intervalo \"linhas,colunas\" como \"3-4,6-10\".",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "O FP400."
+        },
+        "zones": {
+          "name": "Zonas",
+          "description": "Lista de zonas com id (1-8), células, tipo opcional e indicador proximity_detection opcional."
+        }
+      }
+    },
+    "clear_zones": {
+      "name": "Limpar as zonas",
+      "description": "Remove todas as zonas.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "O FP400."
+        }
+      }
+    },
+    "subscribe_location": {
+      "name": "Subscrever os dados de localização",
+      "description": "Transmite as posições dos alvos durante o tempo indicado; o interruptor Seguimento em tempo real faz isto continuamente.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "O FP400."
+        },
+        "timeout": {
+          "name": "Duração",
+          "description": "Segundos, até 3600."
+        }
+      }
+    },
+    "start_learning": {
+      "name": "Iniciar a aprendizagem do fundo",
+      "description": "Inicia a aprendizagem do fundo do espaço por IA (reconhecimento de limites e interferências).",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "O FP400."
+        }
+      }
+    },
+    "set_region": {
+      "name": "Definir a região",
+      "description": "Define uma região de entrada/saída, de interferência ou de monitorização como um conjunto de células da grelha.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "O FP400 a configurar."
+        },
+        "region": {
+          "name": "Região",
+          "description": "A região a definir."
+        },
+        "cells": {
+          "name": "Células",
+          "description": "Células como [[linha, coluna], ...] ou um intervalo \"linhas,colunas\" como \"3-6,4-8\"."
+        }
+      }
+    },
+    "clear_region": {
+      "name": "Limpar a região",
+      "description": "Limpa uma região de entrada/saída, de interferência ou de monitorização.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "O FP400 a configurar."
+        },
+        "region": {
+          "name": "Região",
+          "description": "A região a limpar."
+        }
+      }
+    },
+    "remove_target": {
+      "name": "Esquecer um alvo seguido",
+      "description": "Faz o sensor largar um alvo seguido, p. ex. um fantasma causado por uma ventoinha ou uma cortina. Uma pessoa real volta a ser detetada em poucos segundos.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "O FP400."
+        },
+        "target_id": {
+          "name": "Alvo",
+          "description": "O id do alvo, como aparece no sensor de pessoas seguidas."
+        }
+      }
+    },
+    "set_zone_name": {
+      "name": "Dar nome a uma zona",
+      "description": "Dá um nome a uma zona de deteção. Os nomes ficam guardados no Home Assistant (o sensor não os tem) e aparecem no sensor de zonas, nos sensores de último movimento de cada zona e no cartão de zonas. Um nome vazio remove-o.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "O FP400."
+        },
+        "zone_id": {
+          "name": "Zona",
+          "description": "Id da zona (1-8)."
+        },
+        "name": {
+          "name": "Nome",
+          "description": "O nome; deixa vazio para o apagar."
+        }
+      }
+    },
+    "set_software_zones": {
+      "name": "Definir as zonas de software",
+      "description": "Substitui as zonas de software: retângulos em cm no referencial x/y do próprio sensor, que o Home Assistant compara com as posições seguidas. Cada uma recebe um sensor de ocupação. Precisam do seguimento em tempo real e ficam guardadas no Home Assistant, não no dispositivo. O cartão de zonas desenha-as na camada Software.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "O FP400."
+        },
+        "zones": {
+          "name": "Zonas",
+          "description": "A lista completa. Cada item tem id (1-16), x0, y0, x1, y1 em cm e, opcionalmente, um nome, um off_delay em segundos (predefinição: o atraso partilhado até a zona ficar desocupada) e um targets, people (predefinição: pessoa ou criança) ou all (todos os alvos seguidos); uma lista vazia remove-as todas."
+        }
+      }
+    }
+  }
+}
